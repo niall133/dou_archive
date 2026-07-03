@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>纳豆 · 本地影视库</title>
+    <link rel="icon" type="image/png" href="assets/icon-32.png" />
+    <link rel="stylesheet" href="library.css" />
+  </head>
+  <body>
+    <div class="library-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <img class="brand-mark" src="assets/dou_archive-logo.svg" alt="" />
+          <div><small>dou_archive</small><strong>纳豆</strong><span>本地影视库</span></div>
+        </div>
+        <nav aria-label="影视库筛选">
+          <button class="nav-item" data-filter="all"><span>全部条目</span><b id="navTotal">0</b></button>
+          <button class="nav-item active" data-filter="watched"><span>看过</span><b id="navWatched">0</b></button>
+          <button class="nav-item" data-filter="wish"><span>想看</span><b id="navWish">0</b></button>
+          <button class="nav-item" data-filter="watching"><span>在看</span><b id="navWatching">0</b></button>
+        </nav>
+        <div class="sidebar-note">
+          <span class="live-dot"></span>
+          <p>影片资料实时来自 TMDB<br />本地仅保存个人记录</p>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="search-box">
+            <span aria-hidden="true">⌕</span>
+            <input id="searchInput" type="search" autocomplete="off" placeholder="搜索本地影视库；无结果时自动搜索 TMDB" />
+            <kbd>ESC</kbd>
+          </div>
+          <button id="syncButton" class="secondary-action" type="button">从豆瓣同步</button>
+          <button id="settingsButton" class="icon-button" type="button" aria-label="设置">⚙</button>
+        </header>
+
+        <section class="overview">
+          <div>
+            <p class="section-kicker">PERSONAL FILM LOG</p>
+            <h1 id="pageTitle">看过的电影</h1>
+            <p id="pageSubtitle">个人数据保存在本机，影片资料按需实时获取。</p>
+          </div>
+          <div class="overview-stats">
+            <div><strong id="statTotal">0</strong><span>影视条目</span></div>
+            <div><strong id="statEvents">0</strong><span>观看次数</span></div>
+            <div><strong id="statWatched">0</strong><span>看过</span></div>
+          </div>
+        </section>
+
+        <section id="notice" class="notice hidden" role="status"></section>
+
+        <section class="results-section">
+          <div id="catalogTools" class="catalog-tools" aria-label="影视库筛选与排序">
+            <label><span>媒介</span><select id="mediaTypeFilter"><option value="all">电影与剧集</option><option value="movie">电影</option><option value="tv">剧集</option></select></label>
+            <label><span>年份</span><select id="yearFilter"><option value="all">全部年份</option></select></label>
+            <label><span>类型</span><select id="genreFilter"><option value="all">全部类型</option></select></label>
+            <label><span>国家 / 地区</span><select id="countryFilter"><option value="all">全部国家与地区</option></select></label>
+            <label><span>排序</span><select id="sortFilter"><option value="watched-desc">最近看过</option><option value="updated">最近更新</option><option value="title">片名</option><option value="year-desc">年份：新到旧</option><option value="year-asc">年份：旧到新</option><option value="rating">我的评分</option></select></label>
+            <label><span>每页</span><select id="pageSizeFilter"><option value="24">24 部</option><option value="48">48 部</option><option value="72">72 部</option></select></label>
+            <button id="pendingWorkbenchButton" class="tool-action tool-action-muted" type="button">资料待整理 <span id="pendingToolCount">0</span></button>
+            <button id="matchVisibleButton" class="tool-action" type="button">补全本页资料</button>
+            <button id="matchAllButton" class="tool-action tool-action-strong" type="button">一键匹配全部</button>
+          </div>
+          <form id="manualMatchForm" class="manual-match-workbench hidden">
+            <div class="manual-match-copy">
+              <span>人工匹配 TMDB</span>
+              <strong id="manualMatchTarget">正在为本地条目查找资料</strong>
+              <p>可自由修改关键词，建议尝试中文片名、英文原名或去掉“第几季”等字样。</p>
+            </div>
+            <div class="manual-match-controls">
+              <input id="manualMatchInput" type="search" autocomplete="off" placeholder="输入任意 TMDB 搜索关键词" />
+              <select id="manualMatchType" aria-label="候选类型"><option value="all">电影与剧集</option><option value="movie">仅电影</option><option value="tv">仅剧集</option></select>
+              <button type="submit">搜索 TMDB</button>
+            </div>
+          </form>
+          <div class="results-heading">
+            <div><h2 id="resultsTitle">看过</h2><p id="resultsMeta">0 个结果</p></div>
+            <button id="clearSearchButton" class="text-button hidden" type="button">返回影视库</button>
+          </div>
+          <div id="loadingState" class="loading-state hidden"><span></span><p>正在获取实时影片资料…</p></div>
+          <div id="mediaGrid" class="media-grid"></div>
+          <nav id="pagination" class="pagination hidden" aria-label="影视库分页"></nav>
+          <div id="emptyState" class="empty-state hidden">
+            <span>◎</span><h3 id="emptyTitle">暂无影视记录</h3><p id="emptyDescription">可以从豆瓣同步，或通过上方搜索添加影片。</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="detailOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <article class="detail-panel">
+        <button class="close-button" data-close="detail" type="button" aria-label="关闭">×</button>
+        <div id="detailContent"></div>
+      </article>
+    </div>
+
+    <div id="entryOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="entryModalTitle">
+      <form id="entryForm" class="modal-card">
+        <button class="close-button" data-close="entry" type="button" aria-label="关闭">×</button>
+        <p class="section-kicker">PERSONAL RECORD</p>
+        <h2 id="entryModalTitle">添加到影视库</h2>
+        <p id="entryMovieTitle" class="modal-subtitle"></p>
+        <label>状态
+          <select id="entryStatus">
+            <option value="wish">想看</option>
+            <option value="watching">在看</option>
+            <option value="watched">看过</option>
+            <option value="none">仅收藏</option>
+          </select>
+        </label>
+        <div id="watchFields" class="watch-fields hidden">
+          <label>观看日期<input id="entryDate" type="date" /></label>
+          <label>个人评分<input id="entryRating" type="number" min="0" max="10" step="1" placeholder="0–10" /></label>
+        </div>
+        <label>备注<textarea id="entryNote" rows="3" placeholder="可选"></textarea></label>
+        <button id="entrySubmitButton" class="primary-action" type="submit">保存记录</button>
+      </form>
+    </div>
+
+    <div id="settingsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <form id="settingsForm" class="modal-card settings-card">
+        <button class="close-button" data-close="settings" type="button" aria-label="关闭">×</button>
+        <p class="section-kicker">SETTINGS</p>
+        <h2 id="settingsTitle">TMDB 设置</h2>
+        <p class="modal-subtitle">凭证仅保存在当前浏览器的扩展存储中。</p>
+        <label>TMDB 凭证<textarea id="tokenInput" rows="4" spellcheck="false" placeholder="Read Access Token 或 v3 API Key"></textarea></label>
+        <p id="tokenStatus" class="token-status">支持直接粘贴 ey…、Bearer ey… 或 32 位 v3 API Key。</p>
+        <button id="settingsSubmitButton" class="primary-action" type="submit">验证并保存</button>
+        <p class="attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      </form>
+    </div>
+
+    <div id="syncOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+      <article class="modal-card sync-card">
+        <p class="section-kicker">MANUAL SYNC</p>
+        <h2 id="syncTitle">正在同步豆瓣记录</h2>
+        <p id="syncDetail" class="modal-subtitle">正在连接已登录的豆瓣电影页面…</p>
+        <div class="sync-progress"><span id="syncProgressBar"></span></div>
+        <strong id="syncCount">0 条</strong>
+      </article>
+    </div>
+
+    <div id="matchOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="matchTitle">
+      <article class="modal-card sync-card">
+        <p class="section-kicker">TMDB BATCH MATCH</p>
+        <h2 id="matchTitle">正在匹配全部待处理条目</h2>
+        <p id="matchDetail" class="modal-subtitle">并行检索 TMDB，并即时保存高置信度结果。</p>
+        <div class="sync-progress"><span id="matchProgressBar"></span></div>
+        <strong id="matchCount">0 / 0</strong>
+        <button id="cancelMatchButton" class="batch-cancel" type="button">停止匹配</button>
+      </article>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script type="module" src="library.js"></script>
+  </body>
+</html>

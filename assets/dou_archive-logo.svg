@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">纳豆 dou_archive</title>
+  <rect width="128" height="128" rx="30" fill="#18312a"/>
+  <path d="M24 31c0-6 5-11 11-11h58c6 0 11 5 11 11v66c0 6-5 11-11 11H35c-6 0-11-5-11-11V31Z" fill="#f3f0e7"/>
+  <path d="M24 39h80v-8c0-6-5-11-11-11H35c-6 0-11 5-11 11v8Z" fill="#d79d36"/>
+  <path d="M39 88h50" stroke="#18312a" stroke-width="7" stroke-linecap="round"/>
+  <ellipse cx="47" cy="62" rx="10" ry="13" transform="rotate(-28 47 62)" fill="#d79d36"/>
+  <ellipse cx="68" cy="59" rx="10" ry="13" transform="rotate(16 68 59)" fill="#0b8759"/>
+  <ellipse cx="84" cy="71" rx="10" ry="13" transform="rotate(42 84 71)" fill="#d79d36"/>
+  <circle cx="64" cy="95" r="4" fill="#0b8759"/>
+</svg>

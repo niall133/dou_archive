@@ -1,0 +1,65 @@
+const assert = require("node:assert/strict");
+
+require("../parser-utils.js");
+
+const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter } = globalThis.DoubanParserUtils;
+
+const cases = [
+  ["痴迷 / Obsession", "痴迷", "Obsession"],
+  ["爱上平行时空的你 / Сводишь с ума", "爱上平行时空的你", "Сводишь с ума"],
+  ["普通事故 / یک تصادف ساده", "普通事故", "یک تصادف ساده"],
+  ["利刃出鞘3 / Wake Up Dead Man: A Knives Out Mystery‎", "利刃出鞘3", "Wake Up Dead Man: A Knives Out Mystery‎"],
+  ["中文名 / Original Title / Alternate Title", "中文名", "Original Title / Alternate Title"],
+  ["只有中文名", "只有中文名", ""],
+  ["[可播放] 火车梦 / Train Dreams", "火车梦", "Train Dreams"]
+];
+
+for (const [input, expectedTitle, expectedOriginalTitle] of cases) {
+  const actual = splitDisplayTitle(input);
+  assert.equal(actual.title, expectedTitle, input);
+  assert.equal(actual.originalTitle, expectedOriginalTitle, input);
+}
+
+console.log(`title parser: ${cases.length} cases passed`);
+
+const july2025 = buildDateFilter({ year: 2025, month: 7 });
+assert.deepEqual(july2025, {
+  mode: "month",
+  year: 2025,
+  month: 7,
+  start: "2025-07-01",
+  endExclusive: "2025-08-01",
+  key: "2025-7",
+  label: "2025年7月",
+  fileLabel: "2025-07"
+});
+assert.equal(isDateInFilter("2025-07-01", july2025), true);
+assert.equal(isDateInFilter("2025-07-31", july2025), true);
+assert.equal(isDateInFilter("2025-08-01", july2025), false);
+
+const year2024 = buildDateFilter({ year: 2024, month: 0 });
+assert.equal(year2024.start, "2024-01-01");
+assert.equal(year2024.endExclusive, "2025-01-01");
+assert.equal(isDateInFilter("2024-12-31", year2024), true);
+assert.throws(() => buildDateFilter({ year: 1899, month: 1 }), /1900/);
+assert.throws(() => buildDateFilter({ year: 2025, month: 13 }), /月份/);
+
+const customRange = buildDateFilter({ mode: "range", start: "2024-10-15", end: "2025-02-03", toToday: false });
+assert.equal(customRange.start, "2024-10-15");
+assert.equal(customRange.endInclusive, "2025-02-03");
+assert.equal(customRange.endExclusive, "2025-02-04");
+assert.equal(customRange.label, "2024/10/15 至 2025/02/03");
+assert.equal(isDateInFilter("2024-10-15", customRange), true);
+assert.equal(isDateInFilter("2025-02-03", customRange), true);
+assert.equal(isDateInFilter("2025-02-04", customRange), false);
+assert.throws(() => buildDateFilter({ mode: "range", start: "2025-02-03", end: "2025-02-02" }), /起始日期/);
+assert.throws(() => buildDateFilter({ mode: "range", start: "2025-02-30", end: "2025-03-01" }), /起始日期/);
+
+const knownBounds = { oldest: "2020-03-12", newest: "2026-07-01", complete: true, empty: false };
+assert.equal(classifyDateFilter(buildDateFilter({ year: 2027, month: 1 }), knownBounds), "newer");
+assert.equal(classifyDateFilter(buildDateFilter({ year: 2019, month: 12 }), knownBounds), "older");
+assert.equal(classifyDateFilter(buildDateFilter({ year: 2020, month: 3 }), knownBounds), "overlap");
+assert.equal(classifyDateFilter(buildDateFilter({ year: 2025, month: 2 }), knownBounds), "overlap");
+assert.equal(classifyDateFilter(july2025, { empty: true }), "empty");
+
+console.log("date filter: boundary cases passed");

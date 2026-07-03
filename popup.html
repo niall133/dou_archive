@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>纳豆 · dou_archive</title>
+    <link rel="icon" type="image/png" href="assets/icon-32.png" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="masthead">
+        <img class="product-mark" src="assets/dou_archive-logo.svg" alt="" />
+        <div>
+          <p class="eyebrow">dou_archive</p>
+          <h1>纳豆</h1>
+        </div>
+        <span class="version">v0.8.0</span>
+      </header>
+
+      <section id="connectionCard" class="connection-card" aria-live="polite">
+        <span id="connectionDot" class="status-dot"></span>
+        <div class="connection-copy">
+          <strong id="connectionTitle">正在连接豆瓣电影</strong>
+          <span id="connectionHint">请稍候</span>
+        </div>
+      </section>
+
+      <section id="setupPanel" class="setup-panel hidden">
+        <p>请先登录并打开任意豆瓣电影页面，再使用本扩展。</p>
+        <button id="openDoubanButton" class="secondary-button" type="button">打开豆瓣电影</button>
+      </section>
+
+      <section id="exportPanel" class="export-panel hidden">
+        <div id="manualIdRow" class="manual-id-row hidden">
+          <label for="userIdInput">豆瓣账号 ID</label>
+          <input id="userIdInput" type="text" inputmode="text" autocomplete="off" placeholder="例如 12345678" />
+          <p>自动识别失败时，可从个人主页网址 <code>/people/这里/</code> 找到。</p>
+        </div>
+
+        <fieldset>
+          <legend>导出范围</legend>
+          <div class="status-grid">
+            <label class="status-choice watched">
+              <input type="checkbox" name="status" value="collect" checked />
+              <span class="status-glyph">✓</span>
+              <span><strong>看过</strong><small>评分、标记日期与短评</small></span>
+            </label>
+            <label class="status-choice wished">
+              <input type="checkbox" name="status" value="wish" checked />
+              <span class="status-glyph">＋</span>
+              <span><strong>想看</strong><small>标记日期、标签与备注</small></span>
+            </label>
+            <label class="status-choice watching">
+              <input type="checkbox" name="status" value="do" checked />
+              <span class="status-glyph">▶</span>
+              <span><strong>在看</strong><small>当前观看中的记录</small></span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="date-fieldset">
+          <legend>标记日期</legend>
+          <div class="date-filter-card">
+            <div class="date-mode-control">
+              <label><input type="radio" name="dateMode" value="all" checked /><span>全部</span></label>
+              <label><input type="radio" name="dateMode" value="month" /><span>按年 / 月</span></label>
+              <label><input type="radio" name="dateMode" value="range" /><span>日期区间</span></label>
+            </div>
+            <div id="monthSelector" class="date-selector hidden">
+              <label for="yearInput">
+                <span>年份</span>
+                <input id="yearInput" type="number" min="1900" max="2100" step="1" inputmode="numeric" />
+              </label>
+              <label for="monthSelect">
+                <span>月份</span>
+                <select id="monthSelect">
+                  <option value="0">全年</option>
+                  <option value="1">1 月</option>
+                  <option value="2">2 月</option>
+                  <option value="3">3 月</option>
+                  <option value="4">4 月</option>
+                  <option value="5">5 月</option>
+                  <option value="6">6 月</option>
+                  <option value="7">7 月</option>
+                  <option value="8">8 月</option>
+                  <option value="9">9 月</option>
+                  <option value="10">10 月</option>
+                  <option value="11">11 月</option>
+                  <option value="12">12 月</option>
+                </select>
+              </label>
+            </div>
+            <div id="rangeSelector" class="range-selector hidden">
+              <div class="range-date-grid">
+                <label for="rangeStartInput">
+                  <span>起始日期（含）</span>
+                  <input id="rangeStartInput" type="date" />
+                </label>
+                <label for="rangeEndInput">
+                  <span>结束日期（含）</span>
+                  <input id="rangeEndInput" type="date" />
+                </label>
+              </div>
+              <label class="today-option" for="toTodayCheckbox">
+                <input id="toTodayCheckbox" type="checkbox" checked />
+                <span>结束日期设为今天</span>
+              </label>
+            </div>
+            <p>依据豆瓣标记日期筛选，不依据影片上映日期。</p>
+          </div>
+        </fieldset>
+
+        <div class="options-row">
+          <fieldset class="compact-fieldset">
+            <legend>文件格式</legend>
+            <div class="segmented-control">
+              <label><input type="radio" name="format" value="csv" checked /><span>CSV</span></label>
+              <label><input type="radio" name="format" value="json" /><span>JSON</span></label>
+            </div>
+          </fieldset>
+          <label class="speed-field" for="speedSelect">
+            <span>请求速度</span>
+            <select id="speedSelect">
+              <option value="3200" selected>标准</option>
+              <option value="2200">较快</option>
+              <option value="4500">保守</option>
+            </select>
+          </label>
+        </div>
+
+        <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
+          <div class="progress-heading">
+            <span id="progressLabel">准备中</span>
+            <strong id="progressCount">0 条</strong>
+          </div>
+          <div class="progress-track"><span id="progressBar"></span></div>
+          <p id="progressDetail">正在整理导出任务…</p>
+        </section>
+
+        <p id="errorMessage" class="error-message hidden" role="alert"></p>
+
+        <div class="action-row">
+          <button id="startButton" class="primary-button" type="button">
+            <span id="startButtonText">开始导出</span>
+            <span class="arrow" aria-hidden="true">↗</span>
+          </button>
+          <button id="cancelButton" class="cancel-button hidden" type="button">暂停</button>
+        </div>
+        <button id="checkButton" class="check-button" type="button">检查页面兼容性</button>
+        <button id="openLibraryButton" class="library-button" type="button"><span>打开本地影视库</span><span aria-hidden="true">→</span></button>
+      </section>
+
+      <footer>
+        <span class="privacy-lock" aria-hidden="true">⌁</span>
+        <span>数据仅在本机处理，不上传至第三方</span>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

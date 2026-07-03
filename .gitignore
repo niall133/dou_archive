@@ -1,0 +1,16 @@
+# Local exports and archives
+纳豆-dou_archive-*.csv
+纳豆-dou_archive-*.json
+exports/
+*.zip
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Development output
+node_modules/
+coverage/
