@@ -161,7 +161,7 @@ GitHub Release 安装不会自动更新。建议始终使用同一个固定安�
 - `movie.douban.com`：读取使用者自己的观影列表。
 - `api.themoviedb.org` / `image.tmdb.org`：查询影片资料与海报。
 
-请勿把真实 TMDB 凭证、个人导出文件或包含隐私的截图提交到公开 Issue。更多安全信息见 [SECURITY.md](SECURITY.md)。
+请勿把真实 TMDB 凭证、个人导出文件或包含隐私的截图提交到公开 Issue。更多信息见 [隐私政策](PRIVACY.md) 与 [安全说明](SECURITY.md)。
 
 ## 开发者安装与测试
 
