@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 require("../parser-utils.js");
 
-const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter } = globalThis.DoubanParserUtils;
+const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 
 const cases = [
   ["痴迷 / Obsession", "痴迷", "Obsession"],
@@ -63,3 +63,34 @@ assert.equal(classifyDateFilter(buildDateFilter({ year: 2025, month: 2 }), known
 assert.equal(classifyDateFilter(july2025, { empty: true }), "empty");
 
 console.log("date filter: boundary cases passed");
+
+assert.deepEqual(toLetterboxdRecord({
+  title: "花样年华",
+  originalTitle: "In the Mood for Love / Fa yeung nin wah",
+  info: "2000 / 中国香港 / 剧情",
+  rating: 10,
+  markedAt: "2025-06-12",
+  tags: "王家卫,爱情",
+  comment: "重看仍然喜欢"
+}), {
+  Title: "In the Mood for Love",
+  Year: "2000",
+  Rating10: 10,
+  WatchedDate: "2025-06-12",
+  Tags: "王家卫,爱情",
+  Review: "重看仍然喜欢"
+});
+assert.equal(toLetterboxdRecord({ title: "无年份", rating: null }).Rating10, "");
+assert.deepEqual(toLetterboxdListRecord({
+  title: "花样年华",
+  originalTitle: "In the Mood for Love",
+  info: "2000 / 中国香港 / 剧情",
+  markedAt: "2025-06-12",
+  tags: "王家卫,爱情",
+  comment: "正在重看"
+}), {
+  Title: "In the Mood for Love",
+  Year: "2000",
+  Review: "正在重看；标签：王家卫,爱情；豆瓣标记日期：2025-06-12"
+});
+console.log("Letterboxd conversion: cases passed");

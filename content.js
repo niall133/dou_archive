@@ -6,7 +6,9 @@ const STATUS_NAMES = {
 
 const PAGE_SIZE = 15;
 const MAX_PAGES_PER_STATUS = 5000;
-const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter } = globalThis.DoubanParserUtils;
+const DRAFT_VERSION = 2;
+const FETCH_TIMEOUT_MS = 30000;
+const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 let currentJob = null;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -22,14 +24,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ ok: false, error: "已有导出任务正在进行。" });
       return false;
     }
+    let job;
     try {
-      currentJob = createJob(message.options);
+      job = createJob(message.options);
+      currentJob = job;
     } catch (error) {
       sendResponse({ ok: false, error: error?.message || "导出设置不完整。" });
       return false;
     }
     sendResponse({ ok: true });
-    runExport(currentJob).catch(error => finishWithError(currentJob, error));
+    runExport(job).catch(error => finishWithError(job, error));
     return false;
   }
 
@@ -44,28 +48,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  if (message.type === "START_LIBRARY_SYNC") {
-    if (currentJob?.running) {
-      sendResponse({ ok: false, error: "已有任务正在进行，请等待完成或先暂停。" });
-      return false;
-    }
-    detectUserId()
-      .then(userId => {
-        currentJob = createJob({
-          statuses: ["collect", "wish", "do"],
-          format: "json",
-          userId,
-          baseDelay: Number(message.options?.baseDelay) || 3200,
-          destination: "library",
-          resume: false
-        });
-        sendResponse({ ok: true });
-        runExport(currentJob).catch(error => finishWithError(currentJob, error));
-      })
-      .catch(error => sendResponse({ ok: false, error: error?.message || "无法识别当前豆瓣账号。" }));
-    return true;
-  }
-
   if (message.type === "CANCEL_EXPORT") {
     if (currentJob?.running) {
       currentJob.cancelRequested = true;
@@ -75,22 +57,39 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
+  if (message.type === "RESET_EXPORT_DATA") {
+    if (currentJob) {
+      currentJob.discardOnFinish = true;
+      currentJob.cancelRequested = true;
+      currentJob.abortController?.abort();
+    }
+    chrome.storage.local.clear()
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
   return false;
 });
 
 function createJob(options) {
+  const statuses = [...new Set(Array.isArray(options?.statuses)
+    ? options.statuses.filter(status => STATUS_NAMES[status])
+    : [])];
+  const userId = String(options?.userId || "").trim();
+  if (!statuses.length || !userId) throw new Error("请选择至少一种记录，并确认豆瓣账号已经连接。");
+
   return {
     running: true,
     cancelRequested: false,
     abortController: null,
     pageCache: new Map(),
     options: {
-      statuses: Array.isArray(options?.statuses) ? options.statuses.filter(status => STATUS_NAMES[status]) : [],
-      format: options?.format === "json" ? "json" : "csv",
-      userId: String(options?.userId || "").trim(),
-      baseDelay: Math.max(1800, Number(options?.baseDelay) || 3200),
+      statuses,
+      format: ["json", "letterboxd"].includes(options?.format) ? options.format : "csv",
+      userId,
+      baseDelay: Math.min(15000, Math.max(1800, Number(options?.baseDelay) || 3200)),
       dateFilter: buildDateFilter(options?.dateFilter),
-      destination: options?.destination === "library" ? "library" : "download",
       resume: Boolean(options?.resume)
     }
   };
@@ -103,7 +102,7 @@ async function runExport(job) {
   let draft = options.resume ? await loadCompatibleDraft(options) : null;
   if (!draft) {
     draft = {
-      version: 1,
+      version: DRAFT_VERSION,
       userId: options.userId,
       statuses: options.statuses,
       format: options.format,
@@ -115,7 +114,7 @@ async function runExport(job) {
       availableRanges: {},
       createdAt: new Date().toISOString()
     };
-    await chrome.storage.local.set({ exportDraft: draft });
+    await saveDraft(draft);
   }
 
   draft.availableRanges ||= {};
@@ -131,6 +130,10 @@ async function runExport(job) {
       ? `从已保存的 ${draft.records.length} 条记录继续`
       : options.dateFilter ? `正在确认${options.dateFilter.label}与现有记录的时间边界…` : "正在确认列表…"
   });
+
+  const existingRecordKeys = new Set(
+    draft.records.map(record => `${record.status}:${record.subjectId || record.url}`)
+  );
 
   for (const status of options.statuses) {
     if (draft.completedStatuses.includes(status)) continue;
@@ -153,7 +156,7 @@ async function runExport(job) {
       if (bounds.empty || bounds.outside) {
         draft.completedStatuses.push(status);
         delete draft.nextStarts[status];
-        await chrome.storage.local.set({ exportDraft: draft });
+        await saveDraft(draft);
         await updateState({
           status: "running",
           currentStatus: status,
@@ -170,14 +173,13 @@ async function runExport(job) {
       const result = await fetchCollectionPage(job, options.userId, status, start);
       if (result.total !== null) draft.totals[status] = result.total;
 
-      const existing = new Set(draft.records.map(record => `${record.status}:${record.subjectId || record.url}`));
       const matchingRecords = options.dateFilter
         ? result.records.filter(record => isDateInFilter(record.markedAt, options.dateFilter))
         : result.records;
       for (const record of matchingRecords) {
         const key = `${record.status}:${record.subjectId || record.url}`;
-        if (!existing.has(key)) {
-          existing.add(key);
+        if (!existingRecordKeys.has(key)) {
+          existingRecordKeys.add(key);
           draft.records.push(record);
         }
       }
@@ -191,7 +193,7 @@ async function runExport(job) {
         delete draft.nextStarts[status];
       }
 
-      await chrome.storage.local.set({ exportDraft: draft });
+      await saveDraft(draft);
       await updateState({
         status: "running",
         userId: options.userId,
@@ -214,36 +216,23 @@ async function runExport(job) {
   }
 
   ensureNotCancelled(job);
-  if (options.dateFilter && draft.records.length === 0) {
+  if (draft.records.length === 0) {
     job.running = false;
     await updateState({
       status: "empty",
       userId: options.userId,
-      dateFilterKey: options.dateFilter.key,
+      dateFilterKey: options.dateFilter?.key || "all",
       recordCount: 0,
       totalExpected: 0,
-      detail: describeEmptyResult(options.dateFilter, draft.availableRanges)
+      detail: options.dateFilter
+        ? describeEmptyResult(options.dateFilter, draft.availableRanges)
+        : "所选列表没有可导出的记录，因此没有生成空文件。"
     });
     await chrome.storage.local.remove("exportDraft");
     return;
   }
 
-  if (options.destination === "library") {
-    await publishLibraryPayload(draft.records, options.userId, "manual-sync");
-    job.running = false;
-    await updateState({
-      status: "complete",
-      userId: options.userId,
-      recordCount: draft.records.length,
-      totalExpected: draft.records.length,
-      detail: `同步数据读取完成，共 ${draft.records.length} 条记录`
-    });
-    await chrome.storage.local.remove("exportDraft");
-    return;
-  }
-
-  downloadRecords(draft.records, options.format, options.userId, options.dateFilter);
-  await publishLibraryPayload(draft.records, options.userId, "export");
+  const downloadResult = downloadRecords(draft.records, options.format, options.userId, options.dateFilter);
   job.running = false;
   await updateState({
     status: "complete",
@@ -251,22 +240,12 @@ async function runExport(job) {
     dateFilterKey: options.dateFilter?.key || "all",
     recordCount: draft.records.length,
     totalExpected: options.dateFilter ? draft.records.length : (sumTotals(draft.totals) || draft.records.length),
-    detail: `文件已生成，并已加入本地影视库；${options.dateFilter?.label || "全部时间"}共 ${draft.records.length} 条记录`
+    letterboxdTargets: options.format === "letterboxd" ? downloadResult.targets : [],
+    detail: options.format === "letterboxd"
+      ? `Letterboxd 文件已按账户、Watchlist 和列表目标分类生成；共 ${downloadResult.exportedCount} 条记录、${downloadResult.fileCount} 个文件`
+      : `文件已生成；${options.dateFilter?.label || "全部时间"}共 ${draft.records.length} 条记录`
   });
   await chrome.storage.local.remove("exportDraft");
-}
-
-async function publishLibraryPayload(records, userId, source) {
-  await chrome.storage.local.set({
-    librarySyncPayload: {
-      version: 1,
-      payloadId: crypto.randomUUID(),
-      source,
-      userId,
-      syncedAt: new Date().toISOString(),
-      records
-    }
-  });
 }
 
 async function inspectDateBounds(job, userId, status, dateFilter, baseDelay) {
@@ -351,6 +330,11 @@ async function fetchCollectionPage(job, userId, status, start) {
   url.searchParams.set("mode", "list");
 
   job.abortController = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    job.abortController?.abort();
+  }, FETCH_TIMEOUT_MS);
   let response;
   try {
     response = await fetch(url, {
@@ -359,7 +343,11 @@ async function fetchCollectionPage(job, userId, status, start) {
       signal: job.abortController.signal,
       headers: { Accept: "text/html,application/xhtml+xml" }
     });
+  } catch (error) {
+    if (timedOut) throw new Error("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
+    throw error;
   } finally {
+    clearTimeout(timeoutId);
     job.abortController = null;
   }
 
@@ -510,12 +498,23 @@ async function checkStructure(options) {
 
 async function loadCompatibleDraft(options) {
   const { exportDraft } = await chrome.storage.local.get("exportDraft");
-  if (!exportDraft) return null;
+  if (!exportDraft || exportDraft.version !== DRAFT_VERSION) return null;
   const sameStatuses = JSON.stringify(exportDraft.statuses) === JSON.stringify(options.statuses);
   const sameDateFilter = (exportDraft.dateFilter?.key || "all") === (options.dateFilter?.key || "all");
   return exportDraft.userId === options.userId && exportDraft.format === options.format && sameStatuses && sameDateFilter
     ? exportDraft
     : null;
+}
+
+async function saveDraft(draft) {
+  try {
+    await chrome.storage.local.set({ exportDraft: draft });
+  } catch (error) {
+    if (/quota|QUOTA_BYTES/i.test(error?.message || "")) {
+      throw new Error("本地缓存空间不足，当前任务无法继续。请恢复初始状态后缩小导出范围重试。");
+    }
+    throw new Error("无法保存导出进度，请检查浏览器存储设置后重试。");
+  }
 }
 
 async function updateState(partial) {
@@ -532,6 +531,10 @@ async function updateState(partial) {
 async function finishWithError(job, error) {
   if (!job) return;
   job.running = false;
+  if (job.discardOnFinish) {
+    await chrome.storage.local.clear();
+    return;
+  }
   const isPaused = job.cancelRequested || error?.name === "AbortError";
   const { exportDraft } = await chrome.storage.local.get("exportDraft");
   await updateState({
@@ -581,6 +584,29 @@ function downloadRecords(records, format, userId, dateFilter) {
   const date = new Date().toISOString().slice(0, 10);
   const filterPart = dateFilter ? `-${dateFilter.fileLabel}` : "";
   const baseName = `纳豆-dou_archive-${safeFilePart(userId)}${filterPart}-${date}`;
+  if (format === "letterboxd") {
+    const groups = [
+      { status: "collect", target: "account", label: "watched" },
+      { status: "wish", target: "watchlist", label: "watchlist" },
+      { status: "do", target: "list", label: "list" }
+    ];
+    let downloadIndex = 0;
+    let fileCount = 0;
+    const targets = [];
+    for (const group of groups) {
+      const matchingRecords = records.filter(record => record.status === group.status);
+      if (!matchingRecords.length) continue;
+      targets.push(group.target);
+      const parts = splitLetterboxdCsv(matchingRecords, group.target);
+      fileCount += parts.length;
+      parts.forEach((content, index) => {
+        const suffix = parts.length > 1 ? `-part-${index + 1}` : "";
+        const fileName = `letterboxd-${group.label}-${safeFilePart(userId)}${filterPart}-${date}${suffix}.csv`;
+        setTimeout(() => downloadBlob(fileName, `\uFEFF${content}`, "text/csv;charset=utf-8"), downloadIndex++ * 180);
+      });
+    }
+    return { exportedCount: records.length, fileCount, targets };
+  }
   const isJson = format === "json";
   const content = isJson
     ? JSON.stringify({
@@ -599,16 +625,49 @@ function downloadRecords(records, format, userId, dateFilter) {
         records
       }, null, 2)
     : toCsv(records);
-  const blob = new Blob([isJson ? content : `\uFEFF${content}`], { type: isJson ? "application/json;charset=utf-8" : "text/csv;charset=utf-8" });
+  downloadBlob(`${baseName}.${format}`, isJson ? content : `\uFEFF${content}`, isJson ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
+  return { exportedCount: records.length, fileCount: 1 };
+}
+
+function downloadBlob(fileName, content, type) {
+  const blob = new Blob([content], { type });
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
-  anchor.download = `${baseName}.${format}`;
+  anchor.download = fileName;
   anchor.style.display = "none";
   document.documentElement.appendChild(anchor);
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+}
+
+function splitLetterboxdCsv(records, target = "account", maxBytes = 950000) {
+  const columns = target === "account"
+    ? ["Title", "Year", "Rating10", "WatchedDate", "Tags", "Review"]
+    : target === "list"
+      ? ["Title", "Year", "Review"]
+      : ["Title", "Year"];
+  const header = columns.join(",");
+  const encoder = new TextEncoder();
+  const parts = [];
+  let lines = [header];
+  let bytes = encoder.encode(`\uFEFF${header}\r\n`).length;
+
+  for (const source of records) {
+    const record = target === "list" ? toLetterboxdListRecord(source) : toLetterboxdRecord(source);
+    const line = columns.map(key => csvCell(record[key])).join(",");
+    const lineBytes = encoder.encode(`${line}\r\n`).length;
+    if (lines.length > 1 && bytes + lineBytes > maxBytes) {
+      parts.push(lines.join("\r\n"));
+      lines = [header];
+      bytes = encoder.encode(`\uFEFF${header}\r\n`).length;
+    }
+    lines.push(line);
+    bytes += lineBytes;
+  }
+  parts.push(lines.join("\r\n"));
+  return parts;
 }
 
 function toCsv(records) {

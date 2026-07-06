@@ -15,7 +15,7 @@
           <p class="eyebrow">dou_archive</p>
           <h1>纳豆</h1>
         </div>
-        <span class="version">v0.8.0</span>
+        <span class="version">v0.11.0</span>
       </header>
 
       <section id="connectionCard" class="connection-card" aria-live="polite">
@@ -37,6 +37,25 @@
           <input id="userIdInput" type="text" inputmode="text" autocomplete="off" placeholder="例如 12345678" />
           <p>自动识别失败时，可从个人主页网址 <code>/people/这里/</code> 找到。</p>
         </div>
+
+        <section id="firstRunTask" class="first-run-task" aria-labelledby="firstRunTitle">
+          <span class="first-run-icon" aria-hidden="true">✓</span>
+          <div>
+            <h2 id="firstRunTitle">导出全部观影记录</h2>
+            <p id="firstRunDescription">看过、想看与在看记录将整理为一个本地文件。</p>
+          </div>
+        </section>
+        <div id="onboardingSteps" class="onboarding-steps" aria-label="首次使用步骤">
+          <span class="done">1 连接豆瓣</span><span class="active">2 选择范围</span><span>3 下载文件</span>
+        </div>
+
+        <details id="advancedExportSettings" class="advanced-export-settings" open>
+          <summary>
+            <span>导出设置</span>
+            <small>范围、日期、格式与请求速度</small>
+          </summary>
+          <div class="advanced-export-body">
+            <button id="checkButton" class="check-button" type="button">检查页面兼容性</button>
 
         <fieldset>
           <legend>导出范围</legend>
@@ -117,7 +136,9 @@
             <div class="segmented-control">
               <label><input type="radio" name="format" value="csv" checked /><span>CSV</span></label>
               <label><input type="radio" name="format" value="json" /><span>JSON</span></label>
+              <label><input type="radio" name="format" value="letterboxd" /><span>Letterboxd</span></label>
             </div>
+            <p id="letterboxdHelp" class="letterboxd-help hidden">按豆瓣状态分别生成文件：看过导入账户，想看导入 Watchlist，在看导入普通列表。</p>
           </fieldset>
           <label class="speed-field" for="speedSelect">
             <span>请求速度</span>
@@ -128,6 +149,8 @@
             </select>
           </label>
         </div>
+          </div>
+        </details>
 
         <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
           <div class="progress-heading">
@@ -138,22 +161,34 @@
           <p id="progressDetail">正在整理导出任务…</p>
         </section>
 
+        <section id="successMoment" class="success-moment hidden" aria-live="polite">
+          <span class="success-moment-icon" aria-hidden="true">✓</span>
+          <div>
+            <strong id="successMomentTitle">观影记录已安全保存</strong>
+            <p id="successMomentDetail">文件已经保存到浏览器的下载目录。</p>
+            <div id="letterboxdImportActions" class="letterboxd-import-actions hidden">
+              <button id="openLetterboxdAccountButton" class="letterboxd-import-button hidden" type="button">导入看过 → 账户</button>
+              <button id="openLetterboxdWatchlistButton" class="letterboxd-import-button hidden" type="button">导入想看 → Watchlist</button>
+              <button id="openLetterboxdListButton" class="letterboxd-import-button hidden" type="button">导入在看 → 列表</button>
+            </div>
+          </div>
+        </section>
+
         <p id="errorMessage" class="error-message hidden" role="alert"></p>
 
         <div class="action-row">
           <button id="startButton" class="primary-button" type="button">
-            <span id="startButtonText">开始导出</span>
+            <span id="startButtonText">导出全部观影记录</span>
             <span class="arrow" aria-hidden="true">↗</span>
           </button>
           <button id="cancelButton" class="cancel-button hidden" type="button">暂停</button>
         </div>
-        <button id="checkButton" class="check-button" type="button">检查页面兼容性</button>
-        <button id="openLibraryButton" class="library-button" type="button"><span>打开本地影视库</span><span aria-hidden="true">→</span></button>
       </section>
 
       <footer>
-        <span class="privacy-lock" aria-hidden="true">⌁</span>
-        <span>数据仅在本机处理，不上传至第三方</span>
+        <span class="privacy-note"><span class="privacy-lock" aria-hidden="true">⌁</span>数据仅在本机处理</span>
+        <span class="footer-divider" aria-hidden="true">·</span>
+        <button id="resetDataButton" class="reset-data-button" type="button">恢复初始状态</button>
       </footer>
     </main>
     <script src="popup.js"></script>

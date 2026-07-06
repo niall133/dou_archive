@@ -108,11 +108,43 @@
     return "overlap";
   }
 
+  function extractReleaseYear(value) {
+    return String(value || "").match(/(?:18|19|20|21)\d{2}/)?.[0] || "";
+  }
+
+  function toLetterboxdRecord(record) {
+    const originalTitle = cleanText(record?.originalTitle).split(/\s+\/\s+/)[0];
+    return {
+      Title: originalTitle || cleanText(record?.title),
+      Year: extractReleaseYear(record?.info),
+      Rating10: Number.isInteger(record?.rating) && record.rating >= 1 && record.rating <= 10 ? record.rating : "",
+      WatchedDate: /^\d{4}-\d{2}-\d{2}$/.test(record?.markedAt || "") ? record.markedAt : "",
+      Tags: cleanText(record?.tags),
+      Review: cleanText(record?.comment)
+    };
+  }
+
+  function toLetterboxdListRecord(record) {
+    const base = toLetterboxdRecord(record);
+    return {
+      Title: base.Title,
+      Year: base.Year,
+      Review: [
+        cleanText(record?.comment),
+        record?.tags ? `标签：${cleanText(record.tags)}` : "",
+        record?.markedAt ? `豆瓣标记日期：${record.markedAt}` : ""
+      ].filter(Boolean).join("；")
+    };
+  }
+
   globalScope.DoubanParserUtils = {
     cleanText,
     splitDisplayTitle,
     buildDateFilter,
     isDateInFilter,
-    classifyDateFilter
+    classifyDateFilter,
+    extractReleaseYear,
+    toLetterboxdRecord,
+    toLetterboxdListRecord
   };
 })(globalThis);
