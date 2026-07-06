@@ -10,19 +10,30 @@ const elements = {
   connectionHint: document.querySelector("#connectionHint"),
   setupPanel: document.querySelector("#setupPanel"),
   exportPanel: document.querySelector("#exportPanel"),
+  firstRunTitle: document.querySelector("#firstRunTitle"),
+  firstRunDescription: document.querySelector("#firstRunDescription"),
+  onboardingSteps: document.querySelector("#onboardingSteps"),
   manualIdRow: document.querySelector("#manualIdRow"),
   userIdInput: document.querySelector("#userIdInput"),
   openDoubanButton: document.querySelector("#openDoubanButton"),
   startButton: document.querySelector("#startButton"),
-  openLibraryButton: document.querySelector("#openLibraryButton"),
   checkButton: document.querySelector("#checkButton"),
   startButtonText: document.querySelector("#startButtonText"),
   cancelButton: document.querySelector("#cancelButton"),
+  resetDataButton: document.querySelector("#resetDataButton"),
   progressPanel: document.querySelector("#progressPanel"),
   progressLabel: document.querySelector("#progressLabel"),
   progressCount: document.querySelector("#progressCount"),
   progressBar: document.querySelector("#progressBar"),
   progressDetail: document.querySelector("#progressDetail"),
+  successMoment: document.querySelector("#successMoment"),
+  successMomentTitle: document.querySelector("#successMomentTitle"),
+  successMomentDetail: document.querySelector("#successMomentDetail"),
+  letterboxdImportActions: document.querySelector("#letterboxdImportActions"),
+  openLetterboxdAccountButton: document.querySelector("#openLetterboxdAccountButton"),
+  openLetterboxdWatchlistButton: document.querySelector("#openLetterboxdWatchlistButton"),
+  openLetterboxdListButton: document.querySelector("#openLetterboxdListButton"),
+  letterboxdHelp: document.querySelector("#letterboxdHelp"),
   errorMessage: document.querySelector("#errorMessage"),
   speedSelect: document.querySelector("#speedSelect"),
   monthSelector: document.querySelector("#monthSelector"),
@@ -38,25 +49,39 @@ let activeTabId = null;
 let detectedUserId = "";
 let latestState = null;
 let pageJobRunning = false;
+let returningUser = false;
 
 document.addEventListener("DOMContentLoaded", initialize);
 document.querySelectorAll('input[name="dateMode"]').forEach(input => input.addEventListener("change", updateDateFilterVisibility));
+document.querySelectorAll('input[name="format"]').forEach(input => input.addEventListener("change", updateFormatMode));
 elements.toTodayCheckbox.addEventListener("change", updateRangeEndState);
 elements.openDoubanButton.addEventListener("click", () => chrome.tabs.create({ url: "https://movie.douban.com/" }));
 elements.startButton.addEventListener("click", startExport);
-elements.openLibraryButton.addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }));
 elements.checkButton.addEventListener("click", checkCompatibility);
 elements.cancelButton.addEventListener("click", cancelExport);
+elements.resetDataButton.addEventListener("click", resetExtensionData);
+elements.openLetterboxdAccountButton.addEventListener("click", () => chrome.tabs.create({ url: "https://letterboxd.com/import/" }));
+elements.openLetterboxdWatchlistButton.addEventListener("click", () => chrome.tabs.create({ url: "https://letterboxd.com/watchlist/" }));
+elements.openLetterboxdListButton.addEventListener("click", () => chrome.tabs.create({ url: "https://letterboxd.com/list/new/" }));
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && changes.exportState) renderState(changes.exportState.newValue);
 });
 
 async function initialize() {
+  const { onboardingCompletedAt } = await chrome.storage.local.get("onboardingCompletedAt");
+  returningUser = Boolean(onboardingCompletedAt);
+  if (returningUser) {
+    elements.firstRunTitle.textContent = "再次导出豆瓣记录";
+    elements.firstRunDescription.textContent = `上次导出：${new Date(onboardingCompletedAt).toLocaleString("zh-CN")}。可以重新导出全部记录，或在导出设置中选择时间范围。`;
+    elements.onboardingSteps.classList.add("hidden");
+    elements.startButtonText.textContent = "再次导出记录";
+  }
   const today = localDateString();
   elements.yearInput.value = today.slice(0, 4);
   elements.rangeStartInput.value = `${today.slice(0, 4)}-01-01`;
   elements.rangeEndInput.value = today;
   updateDateFilterVisibility();
+  updateFormatMode();
   updateRangeEndState();
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tab = tabs[0];
@@ -79,7 +104,7 @@ async function initialize() {
       exportState.detail = "上次任务已停止，已保存的数据可以继续";
       await chrome.storage.local.set({ exportState });
     }
-    if (exportState) renderState(exportState);
+    if (exportState && !(returningUser && exportState.status === "complete")) renderState(exportState);
   } catch (error) {
     showDisconnected("豆瓣页面尚未准备好，请刷新页面后再试。");
   }
@@ -169,6 +194,25 @@ async function cancelExport() {
   }
 }
 
+async function resetExtensionData() {
+  const confirmed = window.confirm("恢复初始状态？\n\n这会停止当前任务，并清除导出进度、缓存和使用记录。已经下载的文件不会被删除。");
+  if (!confirmed) return;
+
+  elements.resetDataButton.disabled = true;
+  elements.resetDataButton.textContent = "正在清除…";
+  try {
+    if (activeTabId) {
+      await chrome.tabs.sendMessage(activeTabId, { type: "RESET_EXPORT_DATA" }).catch(() => null);
+    }
+    await chrome.storage.local.clear();
+    window.location.reload();
+  } catch (error) {
+    elements.resetDataButton.disabled = false;
+    elements.resetDataButton.textContent = "恢复初始状态";
+    showError("清除失败，请关闭正在运行的豆瓣页面后重试。");
+  }
+}
+
 async function checkCompatibility() {
   hideError();
   const statuses = [...document.querySelectorAll('input[name="status"]:checked')].map(input => input.value);
@@ -211,6 +255,7 @@ async function checkCompatibility() {
 function renderState(state) {
   if (!state) return;
   latestState = state;
+  elements.successMoment.classList.toggle("hidden", state.status !== "complete");
   const isRunning = state.status === "running";
   setRunningUi(isRunning);
 
@@ -237,15 +282,34 @@ function renderState(state) {
   else if (state.status === "error") {
     elements.startButtonText.textContent = "重试并继续";
     showError(state.error || "导出中断，可以稍后继续。");
-  } else if (state.status === "complete") elements.startButtonText.textContent = "重新导出";
+  } else if (state.status === "complete") {
+    elements.startButtonText.textContent = "重新导出";
+    elements.successMomentTitle.textContent = `已导出 ${state.recordCount || 0} 条记录`;
+    elements.successMomentDetail.textContent = "文件已经保存到浏览器的下载目录，请妥善保管。";
+    const targets = Array.isArray(state.letterboxdTargets) ? state.letterboxdTargets : [];
+    elements.letterboxdImportActions.classList.toggle("hidden", targets.length === 0);
+    elements.openLetterboxdAccountButton.classList.toggle("hidden", !targets.includes("account"));
+    elements.openLetterboxdWatchlistButton.classList.toggle("hidden", !targets.includes("watchlist"));
+    elements.openLetterboxdListButton.classList.toggle("hidden", !targets.includes("list"));
+    if (targets.length) elements.successMomentDetail.textContent = "Letterboxd 文件已按目标分别保存，请用对应入口逐个导入并检查片名匹配。";
+    chrome.storage.local.set({ onboardingCompletedAt: new Date().toISOString() });
+    elements.onboardingSteps.classList.remove("hidden");
+    elements.onboardingSteps.innerHTML = '<span class="done">1 已连接</span><span class="done">2 已整理</span><span class="done">3 已下载</span>';
+  }
   else if (state.status === "empty") elements.startButtonText.textContent = "调整时间后重试";
-  else elements.startButtonText.textContent = "开始导出";
+  else elements.startButtonText.textContent = returningUser ? "再次导出记录" : "导出全部观影记录";
 }
 
 function updateDateFilterVisibility() {
   const mode = document.querySelector('input[name="dateMode"]:checked')?.value || "all";
   elements.monthSelector.classList.toggle("hidden", mode !== "month");
   elements.rangeSelector.classList.toggle("hidden", mode !== "range");
+}
+
+function updateFormatMode() {
+  const isLetterboxd = document.querySelector('input[name="format"]:checked')?.value === "letterboxd";
+  elements.letterboxdHelp.classList.toggle("hidden", !isLetterboxd);
+  elements.letterboxdImportActions.classList.add("hidden");
 }
 
 function readDateFilter() {
@@ -288,7 +352,10 @@ function setRunningUi(running) {
   document.querySelectorAll("input, select").forEach(control => {
     control.disabled = running;
   });
-  if (!running) updateRangeEndState();
+  if (!running) {
+    updateRangeEndState();
+    updateFormatMode();
+  }
 }
 
 function showError(message) {

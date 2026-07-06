@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "纳豆 · dou_archive",
   "short_name": "纳豆",
-  "version": "0.8.0",
-  "description": "纳豆是一款本地运行的豆瓣观影档案导出与个人影视库扩展。",
+  "version": "0.11.0",
+  "description": "纳豆是一款在本机导出个人豆瓣观影记录的浏览器扩展。",
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
@@ -16,9 +16,7 @@
     "tabs"
   ],
   "host_permissions": [
-    "https://movie.douban.com/*",
-    "https://api.themoviedb.org/*",
-    "https://image.tmdb.org/*"
+    "https://movie.douban.com/*"
   ],
   "action": {
     "default_title": "纳豆 · dou_archive",
