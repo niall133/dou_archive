@@ -1,6 +1,7 @@
-# Local exports and archives
+# Local exports and release archives
 纳豆-dou_archive-*.csv
 纳豆-dou_archive-*.json
+letterboxd-*.csv
 exports/
 *.zip
 

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "纳豆 · dou_archive",
   "short_name": "纳豆",
-  "version": "0.11.0",
-  "description": "纳豆是一款在本机导出个人豆瓣观影记录的浏览器扩展。",
+  "version": "0.11.1",
+  "description": "导出豆瓣看过、想看和在看记录，并生成 Letterboxd 账户、Watchlist 与列表导入文件。",
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
