@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 require("../parser-utils.js");
 
-const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
+const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 
 const cases = [
   ["痴迷 / Obsession", "痴迷", "Obsession"],
@@ -63,6 +63,13 @@ assert.equal(classifyDateFilter(buildDateFilter({ year: 2025, month: 2 }), known
 assert.equal(classifyDateFilter(july2025, { empty: true }), "empty");
 
 console.log("date filter: boundary cases passed");
+
+assert.equal(extractUserIdFromDbcl2('ll="118282:0"; dbcl2="12345678:token"; ck=abc'), "12345678");
+assert.equal(extractUserIdFromDbcl2("ck=abc"), "");
+assert.equal(extractUserIdFromMineUrl("https://movie.douban.com/people/example-user/collect"), "example-user");
+assert.equal(extractUserIdFromMineUrl("https://movie.douban.com/people/name%20with%20spaces/collect"), "name with spaces");
+assert.equal(extractUserIdFromMineUrl("https://accounts.douban.com/passport/login"), "");
+console.log("authenticated user detection: cases passed");
 
 assert.deepEqual(toLetterboxdRecord({
   title: "花样年华",

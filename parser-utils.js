@@ -112,6 +112,20 @@
     return String(value || "").match(/(?:18|19|20|21)\d{2}/)?.[0] || "";
   }
 
+  function extractUserIdFromDbcl2(cookieHeader) {
+    return String(cookieHeader || "").match(/(?:^|;\s*)dbcl2=["']?(\d+):/)?.[1] || "";
+  }
+
+  function extractUserIdFromMineUrl(value) {
+    const match = String(value || "").match(/\/people\/([^/?#]+)/);
+    if (!match) return "";
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  }
+
   function toLetterboxdRecord(record) {
     const originalTitle = cleanText(record?.originalTitle).split(/\s+\/\s+/)[0];
     return {
@@ -144,6 +158,8 @@
     isDateInFilter,
     classifyDateFilter,
     extractReleaseYear,
+    extractUserIdFromDbcl2,
+    extractUserIdFromMineUrl,
     toLetterboxdRecord,
     toLetterboxdListRecord
   };

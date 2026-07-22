@@ -8,7 +8,7 @@ const PAGE_SIZE = 15;
 const MAX_PAGES_PER_STATUS = 5000;
 const DRAFT_VERSION = 2;
 const FETCH_TIMEOUT_MS = 30000;
-const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
+const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 let currentJob = null;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -449,16 +449,14 @@ function isClearlyEmpty(documentNode) {
 }
 
 async function detectUserId() {
-  const currentMatch = location.pathname.match(/^\/people\/([^/]+)/);
-  if (currentMatch) return decodeURIComponent(currentMatch[1]);
-
-  const cookieMatch = document.cookie.match(/(?:^|;\s*)dbcl2=["']?(\d+):/);
-  if (cookieMatch) return cookieMatch[1];
+  // 当前页面可能是其他用户的公开主页，不能把地址栏中的 people ID 当作登录身份。
+  const cookieUserId = extractUserIdFromDbcl2(document.cookie);
+  if (cookieUserId) return cookieUserId;
 
   try {
     const response = await fetch("https://movie.douban.com/mine?status=collect", { credentials: "include", cache: "no-store" });
-    const redirectMatch = response.url.match(/\/people\/([^/]+)/);
-    if (redirectMatch) return decodeURIComponent(redirectMatch[1]);
+    const mineUserId = extractUserIdFromMineUrl(response.url);
+    if (mineUserId) return mineUserId;
   } catch {
     // 失败时继续使用豆瓣为当前登录账号提供的 mine 入口。
   }
