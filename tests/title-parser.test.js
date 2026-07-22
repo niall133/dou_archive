@@ -81,6 +81,11 @@ assert.deepEqual(toLetterboxdRecord({
   Review: "重看仍然喜欢"
 });
 assert.equal(toLetterboxdRecord({ title: "无年份", rating: null }).Rating10, "");
+assert.equal(toLetterboxdRecord({ title: "多标签", tags: "纪录片 西班牙" }).Tags, "纪录片,西班牙");
+assert.equal(toLetterboxdRecord({ title: "混合空白", tags: "电视剧   日本\t科幻" }).Tags, "电视剧,日本,科幻");
+assert.equal(toLetterboxdRecord({ title: "单标签", tags: "纪录片" }).Tags, "纪录片");
+assert.equal(toLetterboxdRecord({ title: "已有分隔符", tags: "王家卫,爱情" }).Tags, "王家卫,爱情");
+assert.equal(toLetterboxdRecord({ title: "无标签" }).Tags, "");
 assert.deepEqual(toLetterboxdListRecord({
   title: "花样年华",
   originalTitle: "In the Mood for Love",

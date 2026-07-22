@@ -112,6 +112,10 @@
     return String(value || "").match(/(?:18|19|20|21)\d{2}/)?.[0] || "";
   }
 
+  function toLetterboxdTags(value) {
+    return cleanText(value).split(/\s+/).filter(Boolean).join(",");
+  }
+
   function toLetterboxdRecord(record) {
     const originalTitle = cleanText(record?.originalTitle).split(/\s+\/\s+/)[0];
     return {
@@ -119,7 +123,7 @@
       Year: extractReleaseYear(record?.info),
       Rating10: Number.isInteger(record?.rating) && record.rating >= 1 && record.rating <= 10 ? record.rating : "",
       WatchedDate: /^\d{4}-\d{2}-\d{2}$/.test(record?.markedAt || "") ? record.markedAt : "",
-      Tags: cleanText(record?.tags),
+      Tags: toLetterboxdTags(record?.tags),
       Review: cleanText(record?.comment)
     };
   }
