@@ -20,7 +20,7 @@
   · <a href="#导入-letterboxd">迁移到 Letterboxd</a>
 </p>
 
-纳豆是一款专注于豆瓣电影数据导出与 Letterboxd 迁移的 Chrome / Edge 扩展。它读取当前登录账号的“看过、想看、在看”记录，可生成通用 CSV、结构化 JSON，以及分别面向 Letterboxd 账户、Watchlist 和普通列表的导入文件。
+纳豆是一款专注于豆瓣电影数据导出与 Letterboxd 迁移的桌面版 Chrome / Edge 扩展。它读取当前登录账号的“看过、想看、在看”记录，可生成通用 CSV、结构化 JSON，以及分别面向 Letterboxd 账户、Watchlist 和普通列表的导入文件。
 
 没有账号服务器、在线影视库、统计服务或第三方影片数据库。数据整理全部在浏览器本机完成。
 
@@ -35,7 +35,8 @@
 - 支持暂停、继续和失败重试
 - 支持一键停止任务并恢复初始状态
 - 提供只读的网页兼容性检查
-- 对网络超时、安全验证、空结果和存储异常给出明确提示
+- 对网络超时、安全验证、空列表、页面结构异常和存储异常给出明确提示
+- Letterboxd 大文件按大小与条数保守拆分，并显示每个文件的条数和大小
 - 全程在浏览器本机处理，导出文件直接进入下载目录
 
 ## 安装
@@ -45,6 +46,8 @@
 访问[纳豆的 Chrome Web Store 页面](https://chromewebstore.google.com/detail/fgfjgngijgnagdelcnbbfhnkjhibcmpi)，点击“添加至 Chrome”。商店版本可由浏览器自动更新，也是普通用户最省心的安装方式。
 
 Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 安装；具体取决于浏览器自身的扩展商店策略。
+
+本扩展面向桌面浏览器。Chrome iOS、手机浏览器和其他不支持桌面扩展的环境无法运行本项目。
 
 ### 从 GitHub Release 手动安装
 
@@ -58,8 +61,8 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 
 ## 使用
 
-1. 在浏览器登录自己的豆瓣账号。
-2. 打开任意 `https://movie.douban.com/` 页面并刷新一次。
+1. 在桌面版 Chrome / Edge 中登录自己的豆瓣账号。
+2. 打开任意 `https://movie.douban.com/` 页面并刷新一次；不需要停留在“看过、想看或在看”列表页。
 3. 点击浏览器工具栏中的“纳豆”。
 4. 直接点击“导出全部观影记录”；如需筛选，展开“导出设置”。
 5. 等待任务完成，CSV 或 JSON 文件会保存到浏览器下载目录。
@@ -76,27 +79,32 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 
 ## 导入 Letterboxd
 
-纳豆不会直接登录或写入 Letterboxd，而是生成符合其官方导入规则的 CSV，再由你在 Letterboxd 确认页面检查并提交。三类豆瓣状态会自动分流：
+纳豆会生成符合 Letterboxd 官方导入规则的 CSV，不会替你登录或提交。下载完成后，请按文件名把文件上传到下面对应的网址：
 
 1. 在“文件格式”中选择 **Letterboxd**，并勾选需要迁移的豆瓣状态；
 2. 扩展会按目标分别生成文件；
-3. 完成后使用扩展显示的对应入口上传各个 CSV；
+3. 按下表打开对应网址，点击页面上标注的按钮并选择对应 CSV；
 4. 在 Letterboxd 确认页面逐项检查匹配结果，再确认导入。
 
-| 豆瓣状态 | 文件名标识 | Letterboxd 目标 | 保留内容 |
-| --- | --- | --- | --- |
-| 看过 | `letterboxd-watched` | [账户导入](https://letterboxd.com/import/) | 片名、年份、评分、观看日期、标签、短评 |
-| 想看 | `letterboxd-watchlist` | [Watchlist](https://letterboxd.com/watchlist/) | 片名、年份 |
-| 在看 | `letterboxd-list` | [新建或现有列表](https://letterboxd.com/list/new/) | 片名、年份；短评、标签和日期写入 Notes |
+| 豆瓣状态 | 文件名标识 | 上传网址 | 页面操作 | 保留内容 |
+| --- | --- | --- | --- | --- |
+| 看过 | `letterboxd-watched-*.csv` | [https://letterboxd.com/import/](https://letterboxd.com/import/) | 点击 **SELECT A FILE**，选择 CSV；检查匹配结果后确认 | 片名、年份、评分、观看日期、标签、短评 |
+| 想看 | `letterboxd-watchlist-*.csv` | [https://letterboxd.com/watchlist/](https://letterboxd.com/watchlist/) | 点击侧栏 **Import films to watchlist**，选择 CSV；最后点击 **Add films to watchlist** | 片名、年份 |
+| 在看 | `letterboxd-list-*.csv` | [https://letterboxd.com/list/new/](https://letterboxd.com/list/new/) | 填写列表标题后点击 **Import**，选择 CSV；检查匹配结果后确认 | 片名、年份；短评、标签和日期写入 Notes |
 
 三种入口使用同一套通用 CSV 识别规则，但导入行为不同。请将文件上传到对应入口，例如把“想看”文件导入账户会将影片标记为“看过”。详见 [Letterboxd 官方导入文档](https://letterboxd.com/about/importing-data/)。
 
-豆瓣未提供 Letterboxd、TMDB 或 IMDb ID，因此 Letterboxd 会依据片名和年份匹配；电视剧、同名影片或不同地区译名可能匹配错误，务必检查确认页。文件接近官方 1MB 限制时会自动拆分，每一部分都会保留表头。
+同一目标出现多个 `part` 文件时，请逐个上传；每个文件都包含表头。上传前请先登录 Letterboxd，并在确认页面检查电视剧、同名影片和未识别条目。
+
+豆瓣未提供 Letterboxd、TMDB 或 IMDb ID，因此 Letterboxd 会依据片名和年份匹配；电视剧、同名影片或不同地区译名可能匹配错误，务必检查确认页。为降低大文件导入时的卡顿，扩展会同时按约 800KB 和 1500 条记录进行保守拆分，每一部分都会保留表头。单条记录本身过长时，文件仍可能超过建议大小，需要缩短该条短评后重新导出，或手动编辑对应 CSV。
+
+豆瓣页面上以空格分隔的多个标签，会在 Letterboxd 账户文件中转换为其要求的逗号分隔格式；通用 CSV 和 JSON 保留豆瓣原始标签文本。
 
 ## 暂停、继续与恢复
 
 - 暂停后，已经读取的记录和分页位置会保存在扩展本地；
 - 使用相同账号、状态、日期范围和格式时，可以继续兼容的任务；
+- 重新打开弹窗会恢复上次任务的范围、日期和文件格式；如果任务仍在运行，弹窗会连接承载任务的豆瓣标签页；
 - 网络超时、限流或安全验证不会丢弃已经保存的进度；
 - 底部“恢复初始状态”会停止任务，并清除缓存、进度和首次使用记录。
 
@@ -110,7 +118,13 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 
 ### 提示未连接豆瓣
 
-确认当前标签页位于 `movie.douban.com`，已经登录账号，然后刷新页面并重新打开扩展。
+请使用桌面版 Chrome / Edge，确认当前标签页位于 `movie.douban.com`，已经登录账号，然后刷新页面并重新打开扩展。扩展不要求当前页面必须是某个具体的观影列表。
+
+如果自动识别失败，手动输入框既可以填写账号 ID，也可以直接粘贴豆瓣个人主页地址；扩展会提取 `/people/` 后面的账号标识。
+
+### “在看”提示页面结构无法识别
+
+如果“在看”列表为空，部分豆瓣页面不会提供可解析的条目结构。新版会将能确认的空列表显示为“0 条”并跳过；如果仍提示结构异常，请先刷新豆瓣页面、完成登录或安全验证，再点击“检查页面兼容性”。
 
 ### 豆瓣要求安全验证
 
@@ -119,6 +133,14 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 ### 导出长时间没有响应
 
 单次页面请求超过 30 秒会自动停止并保留进度。网络恢复后点击“重试并继续”。
+
+### Letterboxd 导入卡顿或条数少于导出数量
+
+Letterboxd 会按文件大小和自身处理能力限制单次导入，条数并不是固定值；标签、短评较长时，同样的条数会生成更大的文件。扩展已经按大小和条数拆分，但第三方导入页面仍可能卡顿。请按文件列表逐个上传，必要时使用豆瓣日期筛选进一步拆分，并在 Letterboxd 确认页检查电视剧、同名影片和未识别条目。
+
+### 苹果手机可以使用吗
+
+不可以。Chrome iOS 和普通手机浏览器不支持本扩展所需的桌面扩展接口，请在电脑上的 Chrome 或 Edge 中使用。
 
 ### 中途关闭弹窗会停止吗
 
@@ -149,7 +171,7 @@ Letterboxd 导出包含多个目标或拆分文件时，浏览器可能请求允
 node --check popup.js
 node --check content.js
 node --check parser-utils.js
-node tests/title-parser.test.js
+node --test tests/title-parser.test.js tests/export-flow.test.js
 ```
 
 ## 反馈与贡献
@@ -160,7 +182,29 @@ node tests/title-parser.test.js
 
 ## 当前版本
 
-v0.11.1：更新项目品牌首屏、Chrome Web Store 官方安装入口与 Letterboxd 迁移说明，并统一仓库与扩展定位。
+v0.12.10：修复浏览他人主页时的账号误识别、Letterboxd 多标签分隔、重新打开弹窗后续传设置丢失和跨标签页状态误判；加强异常空页、超时、分片下载与缓存清除处理，并增加导出流程回归测试。
+
+v0.12.9：调整初始未连接界面中豆瓣连接区域与使用指南之间的间距，改善模块层次。
+
+v0.12.8：加强登录失效、分页空页、初始化失败、暂停和清除期间的状态处理；支持粘贴豆瓣个人主页地址作为账号 ID；可见文字改为自动换行，并补充键盘焦点反馈。
+
+v0.12.7：将页面兼容性检查结果移动到检查按钮下方，并移除重复的说明文字，避免用户下翻查找结果。
+
+v0.12.6：移除重复的“导出全部观影记录”大卡片，减少弹窗占用空间，让导出范围与设置更直接。
+
+v0.12.5：移除导出范围卡片的文字省略，确保字段提示完整显示。
+
+v0.12.4：将导出范围调整为三列并排的紧凑圆角卡片，保留状态图标与字段提示，减少弹窗纵向占用。
+
+v0.12.3：在扩展内加入折叠式使用指南，整理豆瓣连接、Letterboxd 三种上传入口、页面按钮、分片文件和匹配检查步骤。
+
+v0.12.2：依据 Letterboxd 实际页面按钮名称，改为使用 `SELECT A FILE`、`Import films to watchlist` 和列表页 `Import` 的具体操作指引。
+
+v0.12.1：将 Letterboxd 导入说明改为“文件名、网址、Import 模块”的逐项操作指引，并同步更新弹窗按钮与 README 表格。
+
+v0.12.0：改进空列表与页面结构识别提示，补充桌面端使用引导；Letterboxd 文件按大小和条数保守拆分，并在完成页显示文件明细。
+
+本轮账号识别和标签问题参考了 [@ltspace](https://github.com/ltspace) 提交的 [#3](https://github.com/niall133/dou_archive/pull/3)、[#4](https://github.com/niall133/dou_archive/pull/4) 修复建议，感谢贡献。
 
 ## 许可证
 

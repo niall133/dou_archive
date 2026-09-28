@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 require("../parser-utils.js");
 
-const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
+const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 
 const cases = [
   ["痴迷 / Obsession", "痴迷", "Obsession"],
@@ -64,6 +64,15 @@ assert.equal(classifyDateFilter(july2025, { empty: true }), "empty");
 
 console.log("date filter: boundary cases passed");
 
+assert.equal(extractUserIdFromDbcl2('ll="118282:0"; dbcl2="12345678:token"; ck=abc'), "12345678");
+assert.equal(extractUserIdFromDbcl2("ck=abc"), "");
+assert.equal(extractUserIdFromMineUrl("https://movie.douban.com/people/example-user/collect"), "example-user");
+assert.equal(extractUserIdFromMineUrl("https://movie.douban.com/people/name%20with%20spaces/collect"), "name with spaces");
+assert.equal(extractUserIdFromMineUrl("https://movie.douban.com/people/bad%ZZ/collect"), "bad%ZZ");
+assert.equal(extractUserIdFromMineUrl("https://accounts.douban.com/passport/login?next=/people/other/"), "");
+assert.equal(extractUserIdFromMineUrl("https://example.com/people/other/"), "");
+console.log("authenticated user detection: cases passed");
+
 assert.deepEqual(toLetterboxdRecord({
   title: "花样年华",
   originalTitle: "In the Mood for Love / Fa yeung nin wah",
@@ -81,6 +90,11 @@ assert.deepEqual(toLetterboxdRecord({
   Review: "重看仍然喜欢"
 });
 assert.equal(toLetterboxdRecord({ title: "无年份", rating: null }).Rating10, "");
+assert.equal(toLetterboxdRecord({ title: "多标签", tags: "纪录片 西班牙" }).Tags, "纪录片,西班牙");
+assert.equal(toLetterboxdRecord({ title: "混合空白", tags: "电视剧   日本\t科幻" }).Tags, "电视剧,日本,科幻");
+assert.equal(toLetterboxdRecord({ title: "已有分隔符", tags: "王家卫, 爱情" }).Tags, "王家卫,爱情");
+assert.equal(toLetterboxdRecord({ title: "单标签", tags: "纪录片" }).Tags, "纪录片");
+assert.equal(toLetterboxdRecord({ title: "无标签" }).Tags, "");
 assert.deepEqual(toLetterboxdListRecord({
   title: "花样年华",
   originalTitle: "In the Mood for Love",

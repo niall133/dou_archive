@@ -19,7 +19,7 @@
 node --check popup.js
 node --check content.js
 node --check parser-utils.js
-node tests/title-parser.test.js
+node --test tests/title-parser.test.js tests/export-flow.test.js
 ```
 
 还应手动检查与你的改动相关的流程，例如首次导出、暂停继续、日期边界、多个 Letterboxd 文件下载或恢复初始状态。

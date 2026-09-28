@@ -26,8 +26,8 @@ jobs:
           node --check content.js
           node --check parser-utils.js
 
-      - name: Run parser tests
-        run: node tests/title-parser.test.js
+      - name: Run parser and export regression tests
+        run: node --test tests/title-parser.test.js tests/export-flow.test.js
 
       - name: Validate manifest and referenced files
         run: |
@@ -42,5 +42,10 @@ jobs:
           ];
           const missing = referenced.filter(file => !fs.existsSync(file));
           if (missing.length) throw new Error(`Missing manifest files: ${missing.join(', ')}`);
+          const popup = fs.readFileSync(manifest.action.default_popup, 'utf8');
+          const readme = fs.readFileSync('README.md', 'utf8');
+          if (!popup.includes(`v${manifest.version}`) || !readme.includes(`v${manifest.version}：`)) {
+            throw new Error('Manifest, popup and README versions must match');
+          }
           console.log(`manifest v${manifest.version}: ${referenced.length} referenced files found`);
           NODE

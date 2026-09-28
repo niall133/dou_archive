@@ -15,7 +15,7 @@
           <p class="eyebrow">dou_archive</p>
           <h1>纳豆</h1>
         </div>
-        <span class="version">v0.11.1</span>
+        <span class="version">v0.12.10</span>
       </header>
 
       <section id="connectionCard" class="connection-card" aria-live="polite">
@@ -27,24 +27,60 @@
       </section>
 
       <section id="setupPanel" class="setup-panel hidden">
-        <p>请先登录并打开任意豆瓣电影页面，再使用本扩展。</p>
+        <p><strong>仅支持桌面版 Chrome / Edge</strong><br />请先登录豆瓣，再打开任意豆瓣电影页面并刷新；不需要停留在某个具体列表页。</p>
         <button id="openDoubanButton" class="secondary-button" type="button">打开豆瓣电影</button>
       </section>
+
+      <details id="usageGuide" class="usage-guide">
+        <summary>
+          <span>使用指南</span>
+          <small>豆瓣导出与 Letterboxd 上传</small>
+        </summary>
+        <div class="usage-guide-body">
+          <div class="guide-intro">
+            <strong>先看这里</strong>
+            <span>纳豆负责从豆瓣生成文件，Letterboxd 上传请在对应网页完成。</span>
+          </div>
+          <ol class="guide-steps">
+            <li><strong>连接豆瓣</strong><span>在桌面版 Chrome / Edge 登录豆瓣，打开任意 <code>movie.douban.com</code> 页面并刷新。</span></li>
+            <li><strong>生成文件</strong><span>选择看过、想看或在看；需要迁移到 Letterboxd 时，在“文件格式”中选择 <b>Letterboxd</b>。</span></li>
+            <li><strong>逐个上传</strong><span>按下面的文件名、网址和按钮操作，完成后检查匹配结果再确认。</span></li>
+          </ol>
+
+          <h3>Letterboxd 上传入口</h3>
+          <div class="guide-route-list">
+            <article class="guide-route watched">
+              <div class="guide-route-heading"><span class="guide-status">看过</span><code>letterboxd-watched-*.csv</code></div>
+              <a href="https://letterboxd.com/import/" target="_blank" rel="noreferrer">https://letterboxd.com/import/</a>
+              <p>点击 <b>SELECT A FILE</b> 选择 CSV，检查匹配结果后确认导入。</p>
+            </article>
+            <article class="guide-route wished">
+              <div class="guide-route-heading"><span class="guide-status">想看</span><code>letterboxd-watchlist-*.csv</code></div>
+              <a href="https://letterboxd.com/watchlist/" target="_blank" rel="noreferrer">https://letterboxd.com/watchlist/</a>
+              <p>点击侧栏 <b>Import films to watchlist</b> 选择 CSV，最后点击 <b>Add films to watchlist</b>。</p>
+            </article>
+            <article class="guide-route watching">
+              <div class="guide-route-heading"><span class="guide-status">在看</span><code>letterboxd-list-*.csv</code></div>
+              <a href="https://letterboxd.com/list/new/" target="_blank" rel="noreferrer">https://letterboxd.com/list/new/</a>
+              <p>填写列表标题后点击 <b>Import</b> 选择 CSV；已有列表可进入其编辑页导入。</p>
+            </article>
+          </div>
+
+          <div class="guide-notes">
+            <p><strong>多个文件：</strong>同一目标的 <code>part</code> 文件需要逐个上传，每个文件都包含表头。</p>
+            <p><strong>匹配检查：</strong>请重点检查电视剧、同名影片和未识别条目；大文件仍卡顿时，可回到导出设置按日期拆分。</p>
+            <p><strong>官方说明：</strong><a href="https://letterboxd.com/about/importing-data/" target="_blank" rel="noreferrer">Letterboxd 导入文档</a>。</p>
+          </div>
+        </div>
+      </details>
 
       <section id="exportPanel" class="export-panel hidden">
         <div id="manualIdRow" class="manual-id-row hidden">
           <label for="userIdInput">豆瓣账号 ID</label>
           <input id="userIdInput" type="text" inputmode="text" autocomplete="off" placeholder="例如 12345678" />
-          <p>自动识别失败时，可从个人主页网址 <code>/people/这里/</code> 找到。</p>
+          <p>自动识别失败时，可填写账号 ID 或粘贴自己的豆瓣个人主页网址。</p>
         </div>
 
-        <section id="firstRunTask" class="first-run-task" aria-labelledby="firstRunTitle">
-          <span class="first-run-icon" aria-hidden="true">✓</span>
-          <div>
-            <h2 id="firstRunTitle">导出全部观影记录</h2>
-            <p id="firstRunDescription">看过、想看与在看记录将整理为一个本地文件。</p>
-          </div>
-        </section>
         <div id="onboardingSteps" class="onboarding-steps" aria-label="首次使用步骤">
           <span class="done">1 连接豆瓣</span><span class="active">2 选择范围</span><span>3 下载文件</span>
         </div>
@@ -56,6 +92,14 @@
           </summary>
           <div class="advanced-export-body">
             <button id="checkButton" class="check-button" type="button">检查页面兼容性</button>
+            <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
+              <div class="progress-heading">
+                <span id="progressLabel">准备中</span>
+                <strong id="progressCount">0 条</strong>
+              </div>
+              <div class="progress-track"><span id="progressBar"></span></div>
+              <p id="progressDetail">正在整理导出任务…</p>
+            </section>
 
         <fieldset>
           <legend>导出范围</legend>
@@ -63,17 +107,17 @@
             <label class="status-choice watched">
               <input type="checkbox" name="status" value="collect" checked />
               <span class="status-glyph">✓</span>
-              <span><strong>看过</strong><small>评分、标记日期与短评</small></span>
+              <span><strong>看过</strong><small>评分·日期·短评</small></span>
             </label>
             <label class="status-choice wished">
               <input type="checkbox" name="status" value="wish" checked />
               <span class="status-glyph">＋</span>
-              <span><strong>想看</strong><small>标记日期、标签与备注</small></span>
+              <span><strong>想看</strong><small>日期·标签·备注</small></span>
             </label>
             <label class="status-choice watching">
               <input type="checkbox" name="status" value="do" checked />
               <span class="status-glyph">▶</span>
-              <span><strong>在看</strong><small>当前观看中的记录</small></span>
+              <span><strong>在看</strong><small>当前观看记录</small></span>
             </label>
           </div>
         </fieldset>
@@ -138,7 +182,10 @@
               <label><input type="radio" name="format" value="json" /><span>JSON</span></label>
               <label><input type="radio" name="format" value="letterboxd" /><span>Letterboxd</span></label>
             </div>
-            <p id="letterboxdHelp" class="letterboxd-help hidden">按豆瓣状态分别生成文件：看过导入账户，想看导入 Watchlist，在看导入普通列表。</p>
+            <div id="letterboxdHelp" class="letterboxd-help hidden">
+              <p>导出后按“使用指南”中的文件名、网址和按钮上传。</p>
+              <button id="openUsageGuideButton" class="inline-guide-button" type="button">查看 Letterboxd 上传步骤</button>
+            </div>
           </fieldset>
           <label class="speed-field" for="speedSelect">
             <span>请求速度</span>
@@ -152,24 +199,16 @@
           </div>
         </details>
 
-        <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
-          <div class="progress-heading">
-            <span id="progressLabel">准备中</span>
-            <strong id="progressCount">0 条</strong>
-          </div>
-          <div class="progress-track"><span id="progressBar"></span></div>
-          <p id="progressDetail">正在整理导出任务…</p>
-        </section>
-
         <section id="successMoment" class="success-moment hidden" aria-live="polite">
           <span class="success-moment-icon" aria-hidden="true">✓</span>
           <div>
             <strong id="successMomentTitle">观影记录已安全保存</strong>
             <p id="successMomentDetail">文件已经保存到浏览器的下载目录。</p>
+            <ul id="downloadSummary" class="download-summary hidden" aria-label="已生成文件"></ul>
             <div id="letterboxdImportActions" class="letterboxd-import-actions hidden">
-              <button id="openLetterboxdAccountButton" class="letterboxd-import-button hidden" type="button">导入看过 → 账户</button>
-              <button id="openLetterboxdWatchlistButton" class="letterboxd-import-button hidden" type="button">导入想看 → Watchlist</button>
-              <button id="openLetterboxdListButton" class="letterboxd-import-button hidden" type="button">导入在看 → 列表</button>
+              <button id="openLetterboxdAccountButton" class="letterboxd-import-button hidden" type="button">打开看过 · SELECT A FILE</button>
+              <button id="openLetterboxdWatchlistButton" class="letterboxd-import-button hidden" type="button">打开想看 · Import films to watchlist</button>
+              <button id="openLetterboxdListButton" class="letterboxd-import-button hidden" type="button">打开在看 · Import</button>
             </div>
           </div>
         </section>

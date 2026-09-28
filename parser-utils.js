@@ -112,6 +112,30 @@
     return String(value || "").match(/(?:18|19|20|21)\d{2}/)?.[0] || "";
   }
 
+  function extractUserIdFromDbcl2(cookieHeader) {
+    return String(cookieHeader || "").match(/(?:^|;\s*)dbcl2=["']?(\d+):/)?.[1] || "";
+  }
+
+  function extractUserIdFromMineUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      if (url.origin !== "https://movie.douban.com") return "";
+      const match = url.pathname.match(/^\/people\/([^/]+)/);
+      if (!match) return "";
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return match[1];
+      }
+    } catch {
+      return "";
+    }
+  }
+
+  function toLetterboxdTags(value) {
+    return cleanText(value).split(/[\s,]+/).filter(Boolean).join(",");
+  }
+
   function toLetterboxdRecord(record) {
     const originalTitle = cleanText(record?.originalTitle).split(/\s+\/\s+/)[0];
     return {
@@ -119,7 +143,7 @@
       Year: extractReleaseYear(record?.info),
       Rating10: Number.isInteger(record?.rating) && record.rating >= 1 && record.rating <= 10 ? record.rating : "",
       WatchedDate: /^\d{4}-\d{2}-\d{2}$/.test(record?.markedAt || "") ? record.markedAt : "",
-      Tags: cleanText(record?.tags),
+      Tags: toLetterboxdTags(record?.tags),
       Review: cleanText(record?.comment)
     };
   }
@@ -144,6 +168,8 @@
     isDateInFilter,
     classifyDateFilter,
     extractReleaseYear,
+    extractUserIdFromDbcl2,
+    extractUserIdFromMineUrl,
     toLetterboxdRecord,
     toLetterboxdListRecord
   };

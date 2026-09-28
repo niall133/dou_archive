@@ -8,11 +8,16 @@ const PAGE_SIZE = 15;
 const MAX_PAGES_PER_STATUS = 5000;
 const DRAFT_VERSION = 2;
 const FETCH_TIMEOUT_MS = 30000;
-const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
+const LETTERBOXD_SAFE_MAX_BYTES = 800000;
+const LETTERBOXD_SAFE_MAX_RECORDS = 1500;
+const { cleanText, splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 let currentJob = null;
+let diagnosticJob = null;
+let resetPromise = null;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "PING") {
+  if (!message || typeof message !== "object") return false;
+  if (message?.type === "PING") {
     detectUserId()
       .then(userId => sendResponse({ ready: true, userId, running: Boolean(currentJob?.running) }))
       .catch(() => sendResponse({ ready: true, userId: "__mine__", running: Boolean(currentJob?.running) }));
@@ -20,8 +25,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "START_EXPORT") {
-    if (currentJob?.running) {
-      sendResponse({ ok: false, error: "已有导出任务正在进行。" });
+    if (currentJob?.running || diagnosticJob || resetPromise) {
+      sendResponse({ ok: false, error: "当前任务尚未结束，请稍后重试。" });
       return false;
     }
     let job;
@@ -33,18 +38,29 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return false;
     }
     sendResponse({ ok: true });
-    runExport(job).catch(error => finishWithError(job, error));
+    job.task = runExport(job)
+      .catch(error => finishWithError(job, error))
+      .finally(() => {
+        job.running = false;
+        job.pageCache.clear();
+      });
     return false;
   }
 
   if (message.type === "CHECK_STRUCTURE") {
-    if (currentJob?.running) {
-      sendResponse({ ok: false, error: "请先暂停正在进行的导出。" });
+    if (currentJob?.running || diagnosticJob || resetPromise) {
+      sendResponse({ ok: false, error: "请等待当前检查结束，或先暂停正在进行的导出。" });
       return false;
     }
-    checkStructure(message.options)
+    const job = { abortController: null, cancelRequested: false, pageCache: new Map() };
+    diagnosticJob = job;
+    job.task = checkStructure(message.options, job)
       .then(results => sendResponse({ ok: true, results }))
-      .catch(error => sendResponse({ ok: false, error: error?.message || "当前页面结构无法识别。" }));
+      .catch(error => sendResponse({ ok: false, error: error?.message || "当前页面结构无法识别。" }))
+      .finally(() => {
+        diagnosticJob = null;
+        job.pageCache.clear();
+      });
     return true;
   }
 
@@ -58,19 +74,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === "RESET_EXPORT_DATA") {
-    if (currentJob) {
-      currentJob.discardOnFinish = true;
-      currentJob.cancelRequested = true;
-      currentJob.abortController?.abort();
-    }
-    chrome.storage.local.clear()
+    resetPromise ||= resetExportData().finally(() => { resetPromise = null; });
+    resetPromise
       .then(() => sendResponse({ ok: true }))
-      .catch(() => sendResponse({ ok: false }));
+      .catch(() => sendResponse({ ok: false, error: "无法清除本地数据，请稍后重试。" }));
     return true;
   }
 
   return false;
 });
+
+async function resetExportData() {
+  const jobs = [currentJob, diagnosticJob].filter(Boolean);
+  for (const job of jobs) {
+    job.discardOnFinish = true;
+    job.cancelRequested = true;
+    job.abortController?.abort();
+  }
+  await Promise.allSettled(jobs.map(job => job.task));
+  await chrome.storage.local.clear();
+}
 
 function createJob(options) {
   const statuses = [...new Set(Array.isArray(options?.statuses)
@@ -88,6 +111,7 @@ function createJob(options) {
       statuses,
       format: ["json", "letterboxd"].includes(options?.format) ? options.format : "csv",
       userId,
+      tabId: Number.isInteger(options?.tabId) ? options.tabId : null,
       baseDelay: Math.min(15000, Math.max(1800, Number(options?.baseDelay) || 3200)),
       dateFilter: buildDateFilter(options?.dateFilter),
       resume: Boolean(options?.resume)
@@ -109,6 +133,7 @@ async function runExport(job) {
       dateFilter: options.dateFilter,
       records: [],
       completedStatuses: [],
+      emptyStatuses: [],
       nextStarts: {},
       totals: {},
       availableRanges: {},
@@ -118,11 +143,19 @@ async function runExport(job) {
   }
 
   draft.availableRanges ||= {};
+  draft.emptyStatuses ||= [];
   draft.dateFilter = options.dateFilter;
 
   await updateState({
     status: "running",
     userId: options.userId,
+    tabId: options.tabId,
+    options: { ...options, resume: false },
+    currentStatus: "",
+    page: 0,
+    error: "",
+    files: [],
+    letterboxdTargets: [],
     dateFilterKey: options.dateFilter?.key || "all",
     recordCount: draft.records.length,
     totalExpected: options.dateFilter ? null : sumTotals(draft.totals),
@@ -154,7 +187,8 @@ async function runExport(job) {
       if (bounds.total !== null) draft.totals[status] = bounds.total;
 
       if (bounds.empty || bounds.outside) {
-        draft.completedStatuses.push(status);
+        markStatusComplete(draft, status);
+        if (bounds.empty && !draft.emptyStatuses.includes(status)) draft.emptyStatuses.push(status);
         delete draft.nextStarts[status];
         await saveDraft(draft);
         await updateState({
@@ -173,6 +207,23 @@ async function runExport(job) {
       const result = await fetchCollectionPage(job, options.userId, status, start);
       if (result.total !== null) draft.totals[status] = result.total;
 
+      if (result.empty && start === 0) {
+        markStatusComplete(draft, status);
+        if (!draft.emptyStatuses.includes(status)) draft.emptyStatuses.push(status);
+        delete draft.nextStarts[status];
+        await saveDraft(draft);
+        await updateState({
+          status: "running",
+          userId: options.userId,
+          currentStatus: status,
+          recordCount: draft.records.length,
+          totalExpected: options.dateFilter ? null : sumTotals(draft.totals),
+          page,
+          detail: `${STATUS_NAMES[status]} · 当前列表没有任何记录，已跳过`
+        });
+        break;
+      }
+
       const matchingRecords = options.dateFilter
         ? result.records.filter(record => isDateInFilter(record.markedAt, options.dateFilter))
         : result.records;
@@ -189,7 +240,7 @@ async function runExport(job) {
       const hasNext = result.nextStart !== null && result.records.length > 0 && !crossedLowerBoundary;
       if (hasNext) draft.nextStarts[status] = result.nextStart;
       else {
-        draft.completedStatuses.push(status);
+        markStatusComplete(draft, status);
         delete draft.nextStarts[status];
       }
 
@@ -217,7 +268,6 @@ async function runExport(job) {
 
   ensureNotCancelled(job);
   if (draft.records.length === 0) {
-    job.running = false;
     await updateState({
       status: "empty",
       userId: options.userId,
@@ -226,14 +276,17 @@ async function runExport(job) {
       totalExpected: 0,
       detail: options.dateFilter
         ? describeEmptyResult(options.dateFilter, draft.availableRanges)
-        : "所选列表没有可导出的记录，因此没有生成空文件。"
+        : describeEmptyStatuses(options.statuses, draft.emptyStatuses)
     });
+    ensureNotCancelled(job);
     await chrome.storage.local.remove("exportDraft");
     return;
   }
 
-  const downloadResult = downloadRecords(draft.records, options.format, options.userId, options.dateFilter);
-  job.running = false;
+  await updateState({ status: "running", detail: "正在生成下载文件…" });
+  ensureNotCancelled(job);
+  const downloadResult = await downloadRecords(draft.records, options.format, options.userId, options.dateFilter, job);
+  ensureNotCancelled(job);
   await updateState({
     status: "complete",
     userId: options.userId,
@@ -241,10 +294,12 @@ async function runExport(job) {
     recordCount: draft.records.length,
     totalExpected: options.dateFilter ? draft.records.length : (sumTotals(draft.totals) || draft.records.length),
     letterboxdTargets: options.format === "letterboxd" ? downloadResult.targets : [],
+    files: downloadResult.files || [],
     detail: options.format === "letterboxd"
-      ? `Letterboxd 文件已按账户、Watchlist 和列表目标分类生成；共 ${downloadResult.exportedCount} 条记录、${downloadResult.fileCount} 个文件`
+      ? `Letterboxd 文件已按账户、Watchlist 和列表目标分类生成；共 ${downloadResult.exportedCount} 条记录、${downloadResult.fileCount} 个文件。`
       : `文件已生成；${options.dateFilter?.label || "全部时间"}共 ${draft.records.length} 条记录`
   });
+  ensureNotCancelled(job);
   await chrome.storage.local.remove("exportDraft");
 }
 
@@ -280,7 +335,7 @@ async function inspectDateBounds(job, userId, status, dateFilter, baseDelay) {
     const lastPage = await fetchCollectionPage(job, userId, status, lastStart);
     const lastDates = lastPage.records.map(record => record.markedAt).filter(Boolean).sort();
     if (lastDates.length) bounds.oldest = lastDates[0];
-    bounds.complete = true;
+    bounds.complete = lastDates.length > 0 && lastPage.nextStart === null;
   }
 
   const completeClassification = classifyDateFilter(dateFilter, bounds);
@@ -294,6 +349,18 @@ function describeSkippedStatus(status, dateFilter, bounds) {
   if (bounds.outside === "newer") return `${name} · ${dateFilter.label}晚于最新记录 ${displayDate(bounds.newest)}`;
   if (bounds.outside === "older") return `${name} · ${dateFilter.label}早于最早记录 ${displayDate(bounds.oldest)}`;
   return `${name} · ${dateFilter.label}没有记录`;
+}
+
+function markStatusComplete(draft, status) {
+  if (!draft.completedStatuses.includes(status)) draft.completedStatuses.push(status);
+}
+
+function describeEmptyStatuses(statuses, emptyStatuses = []) {
+  const names = (emptyStatuses.length ? emptyStatuses : statuses)
+    .filter(status => STATUS_NAMES[status])
+    .map(status => STATUS_NAMES[status]);
+  const scope = names.length === 1 ? `${names[0]}列表` : `所选的${names.join("、")}列表`;
+  return `${scope}没有任何记录，因此没有生成空文件。`;
 }
 
 function describeEmptyResult(dateFilter, availableRanges) {
@@ -316,6 +383,7 @@ function displayDate(value) {
 }
 
 async function fetchCollectionPage(job, userId, status, start) {
+  ensureNotCancelled(job);
   const cacheKey = `${status}:${start}`;
   if (job.pageCache?.has(cacheKey)) return job.pageCache.get(cacheKey);
 
@@ -336,6 +404,7 @@ async function fetchCollectionPage(job, userId, status, start) {
     job.abortController?.abort();
   }, FETCH_TIMEOUT_MS);
   let response;
+  let html;
   try {
     response = await fetch(url, {
       credentials: "include",
@@ -343,6 +412,15 @@ async function fetchCollectionPage(job, userId, status, start) {
       signal: job.abortController.signal,
       headers: { Accept: "text/html,application/xhtml+xml" }
     });
+    if ([403, 418, 429].includes(response.status)) {
+      throw new Error("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
+    }
+    if (!response.ok) throw new Error(`豆瓣页面返回了 ${response.status}，请稍后重试。`);
+    if (/accounts\.douban\.com\/passport\/login/.test(response.url)) {
+      throw new Error("登录状态已失效，请重新登录豆瓣后继续。");
+    }
+    html = await response.text();
+    if (timedOut) throw new Error("豆瓣页面响应超时。");
   } catch (error) {
     if (timedOut) throw new Error("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
     throw error;
@@ -351,31 +429,33 @@ async function fetchCollectionPage(job, userId, status, start) {
     job.abortController = null;
   }
 
-  if ([403, 418, 429].includes(response.status)) {
-    throw new Error("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
+  const documentNode = new DOMParser().parseFromString(html, "text/html");
+  if (isLoginPage(documentNode, response.url)) {
+    throw new Error("登录状态已失效，请重新登录豆瓣后继续。");
   }
-  if (!response.ok) throw new Error(`豆瓣页面返回了 ${response.status}，请稍后重试。`);
-  if (/accounts\.douban\.com\/passport\/login/.test(response.url)) throw new Error("登录状态已失效，请重新登录豆瓣后继续。");
-
-  const html = await response.text();
-  if (/captcha|异常请求|检测到有异常请求|sec\.douban/i.test(html)) {
+  const records = parseCollectionRecords(documentNode, status);
+  if (records.length === 0 && /captcha|异常请求|检测到有异常请求|sec\.douban/i.test(html)) {
     throw new Error("豆瓣要求进行安全验证。请在页面中完成验证，再回来继续导出。");
   }
-
-  const documentNode = new DOMParser().parseFromString(html, "text/html");
-  const records = parseCollectionRecords(documentNode, status);
   const total = parseTotal(documentNode);
   const nextStart = parseNextStart(documentNode, start);
+  const empty = records.length === 0 && (total === 0 || (total === null && isClearlyEmpty(documentNode)));
 
-  if (start === 0 && records.length === 0 && !isClearlyEmpty(documentNode)) {
-    const title = documentNode.title || "";
-    if (/登录/.test(title)) throw new Error("请先登录豆瓣账号，再重新导出。");
-    throw new Error(`${STATUS_NAMES[status]}页面结构暂时无法识别，请把当前页面保留并反馈给开发者。`);
+  if (records.length === 0 && !empty) {
+    const pageHint = start > 0 ? `第 ${Math.floor(start / PAGE_SIZE) + 1} 页` : "列表";
+    throw new Error(`${STATUS_NAMES[status]}${pageHint}暂时无法识别。请确认已登录豆瓣，刷新当前豆瓣页面后重试；若仍失败，请保留页面并反馈。`);
   }
 
-  const result = { records, total, nextStart };
+  const result = { records, total, nextStart, empty };
   job.pageCache?.set(cacheKey, result);
   return result;
+}
+
+function isLoginPage(documentNode, responseUrl = "") {
+  const title = cleanText(documentNode?.title || documentNode?.querySelector?.("title")?.textContent);
+  const url = String(responseUrl || "");
+  return /accounts\.douban\.com\/passport\/login|\/login(?:[/?#]|$)/i.test(url)
+    || /登录豆瓣|豆瓣登录|log\s*in/i.test(title);
 }
 
 function parseCollectionRecords(documentNode, status) {
@@ -420,8 +500,9 @@ function parseCollectionRecords(documentNode, status) {
 
 function parseTotal(documentNode) {
   const subjectNum = cleanText(documentNode.querySelector(".subject-num")?.textContent);
-  const subjectMatch = subjectNum.match(/\/\s*([\d,]+)\s*\)?$/);
+  const subjectMatch = subjectNum.match(/(?:\/|\()\s*([\d,]+)\s*\)?$/);
   if (subjectMatch) return Number(subjectMatch[1].replace(/,/g, ""));
+  if (/^0\s*(?:部|条|个|项|条目|记录)?$/.test(subjectNum)) return 0;
 
   const currentPage = documentNode.querySelector(".paginator .thispage[data-total-page]");
   const totalPages = Number(currentPage?.getAttribute("data-total-page"));
@@ -444,44 +525,53 @@ function parseNextStart(documentNode, currentStart) {
 }
 
 function isClearlyEmpty(documentNode) {
-  const content = cleanText(documentNode.querySelector("#content")?.textContent);
-  return /还没有|暂无|0\s*部|没有任何/.test(content);
+  const content = cleanText(documentNode.querySelector("#content")?.textContent || documentNode.body?.textContent);
+  const subjectNum = cleanText(documentNode.querySelector(".subject-num")?.textContent);
+  if (subjectNum && /(?:^|[^\d])0\s*(?:部|条|个|项|条目|记录)?\s*[)）]?$/.test(subjectNum)) return true;
+  if (!content) return false;
+
+  return /还没有(?:任何)?(?:记录|条目|电影|影片)|暂无(?:任何)?(?:记录|条目|电影|影片|内容)|没有(?:任何)?(?:记录|条目|电影|影片)|(?:列表|页面)[^。\n]{0,12}(?:为空|没有记录)|(?:^|[^\d])(?:0|零)\s*(?:部|条|个|项|条目|记录)/.test(content);
 }
 
 async function detectUserId() {
-  const currentMatch = location.pathname.match(/^\/people\/([^/]+)/);
-  if (currentMatch) return decodeURIComponent(currentMatch[1]);
+  // 浏览其他人的主页不会改变当前登录账号。
+  const cookieUserId = extractUserIdFromDbcl2(document.cookie);
+  if (cookieUserId) return cookieUserId;
 
-  const cookieMatch = document.cookie.match(/(?:^|;\s*)dbcl2=["']?(\d+):/);
-  if (cookieMatch) return cookieMatch[1];
-
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch("https://movie.douban.com/mine?status=collect", { credentials: "include", cache: "no-store" });
-    const redirectMatch = response.url.match(/\/people\/([^/]+)/);
-    if (redirectMatch) return decodeURIComponent(redirectMatch[1]);
+    const response = await fetch("https://movie.douban.com/mine?status=collect", {
+      credentials: "include", cache: "no-store", signal: controller.signal
+    });
+    const mineUserId = response.ok ? extractUserIdFromMineUrl(response.url) : "";
+    if (mineUserId) return mineUserId;
   } catch {
     // 失败时继续使用豆瓣为当前登录账号提供的 mine 入口。
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   // “mine” 是豆瓣为当前登录账号提供的稳定入口，不需要暴露 Cookie 或账号 ID。
   return "__mine__";
 }
 
-async function checkStructure(options) {
+async function checkStructure(options, job = { abortController: null, cancelRequested: false, pageCache: new Map() }) {
   const statuses = Array.isArray(options?.statuses) ? options.statuses.filter(status => STATUS_NAMES[status]) : [];
   const userId = String(options?.userId || "").trim();
   if (!statuses.length || !userId) throw new Error("页面检查设置不完整。");
 
-  const diagnosticJob = { abortController: null, cancelRequested: false, pageCache: new Map() };
   const results = [];
   for (const status of statuses) {
-    const page = await fetchCollectionPage(diagnosticJob, userId, status, 0);
+    const page = await fetchCollectionPage(job, userId, status, 0);
     const sample = page.records.slice(0, 5);
     results.push({
       status,
+      statusName: STATUS_NAMES[status],
       records: page.records.length,
       total: page.total,
       hasNext: page.nextStart !== null,
+      empty: Boolean(page.empty),
       fields: {
         title: sample.filter(record => record.title).length,
         link: sample.filter(record => record.url).length,
@@ -491,7 +581,7 @@ async function checkStructure(options) {
         comment: sample.filter(record => record.comment).length
       }
     });
-    if (statuses.length > 1 && status !== statuses[statuses.length - 1]) await new Promise(resolve => setTimeout(resolve, 900));
+    if (statuses.length > 1 && status !== statuses[statuses.length - 1]) await cancellableDelay(job, 900);
   }
   return results;
 }
@@ -530,21 +620,25 @@ async function updateState(partial) {
 
 async function finishWithError(job, error) {
   if (!job) return;
-  job.running = false;
-  if (job.discardOnFinish) {
-    await chrome.storage.local.clear();
-    return;
+  try {
+    if (job.discardOnFinish) return;
+    const isPaused = job.cancelRequested || error?.name === "AbortError";
+    const { exportDraft } = await chrome.storage.local.get("exportDraft");
+    if (job.discardOnFinish) return;
+    await updateState({
+      status: isPaused ? "paused" : "error",
+      userId: job.options.userId,
+      tabId: job.options.tabId,
+      options: { ...job.options, resume: false },
+      recordCount: exportDraft?.records?.length || 0,
+      totalExpected: job.options.dateFilter ? null : sumTotals(exportDraft?.totals),
+      detail: isPaused ? "当前进度已保存，下次可以继续" : "进度已经保存，可稍后重试",
+      error: isPaused ? "" : (error?.message || "导出过程中发生未知错误。")
+    });
+  } catch (stateError) {
+    // 存储本身异常时不要再抛出未处理的 Promise 错误，避免页面脚本失去响应。
+    console.error("dou_archive: 无法保存任务状态", stateError);
   }
-  const isPaused = job.cancelRequested || error?.name === "AbortError";
-  const { exportDraft } = await chrome.storage.local.get("exportDraft");
-  await updateState({
-    status: isPaused ? "paused" : "error",
-    userId: job.options.userId,
-    recordCount: exportDraft?.records?.length || 0,
-    totalExpected: job.options.dateFilter ? null : sumTotals(exportDraft?.totals),
-    detail: isPaused ? "当前进度已保存，下次可以继续" : "进度已经保存，可稍后重试",
-    error: isPaused ? "" : (error?.message || "导出过程中发生未知错误。")
-  });
 }
 
 function ensureNotCancelled(job) {
@@ -580,7 +674,7 @@ function normalizeSubjectUrl(url) {
   return match ? match[0].replace(/\/$/, "") : String(url || "");
 }
 
-function downloadRecords(records, format, userId, dateFilter) {
+async function downloadRecords(records, format, userId, dateFilter, job) {
   const date = new Date().toISOString().slice(0, 10);
   const filterPart = dateFilter ? `-${dateFilter.fileLabel}` : "";
   const baseName = `纳豆-dou_archive-${safeFilePart(userId)}${filterPart}-${date}`;
@@ -590,22 +684,34 @@ function downloadRecords(records, format, userId, dateFilter) {
       { status: "wish", target: "watchlist", label: "watchlist" },
       { status: "do", target: "list", label: "list" }
     ];
-    let downloadIndex = 0;
-    let fileCount = 0;
     const targets = [];
+    const files = [];
+    const downloads = [];
     for (const group of groups) {
       const matchingRecords = records.filter(record => record.status === group.status);
       if (!matchingRecords.length) continue;
       targets.push(group.target);
       const parts = splitLetterboxdCsv(matchingRecords, group.target);
-      fileCount += parts.length;
-      parts.forEach((content, index) => {
+      parts.forEach((part, index) => {
         const suffix = parts.length > 1 ? `-part-${index + 1}` : "";
         const fileName = `letterboxd-${group.label}-${safeFilePart(userId)}${filterPart}-${date}${suffix}.csv`;
-        setTimeout(() => downloadBlob(fileName, `\uFEFF${content}`, "text/csv;charset=utf-8"), downloadIndex++ * 180);
+        files.push({
+          name: fileName,
+          targetLabel: group.target === "account" ? "账户" : group.target === "watchlist" ? "Watchlist" : "普通列表",
+          records: part.recordCount,
+          bytes: part.bytes,
+          oversize: part.bytes > LETTERBOXD_SAFE_MAX_BYTES
+        });
+        downloads.push({ name: fileName, content: part.content });
       });
     }
-    return { exportedCount: records.length, fileCount, targets };
+    for (let index = 0; index < downloads.length; index += 1) {
+      ensureNotCancelled(job);
+      const file = downloads[index];
+      downloadBlob(file.name, `\uFEFF${file.content}`, "text/csv;charset=utf-8");
+      if (index < downloads.length - 1) await cancellableDelay(job, 180);
+    }
+    return { exportedCount: records.length, fileCount: files.length, targets, files };
   }
   const isJson = format === "json";
   const content = isJson
@@ -625,8 +731,15 @@ function downloadRecords(records, format, userId, dateFilter) {
         records
       }, null, 2)
     : toCsv(records);
-  downloadBlob(`${baseName}.${format}`, isJson ? content : `\uFEFF${content}`, isJson ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
-  return { exportedCount: records.length, fileCount: 1 };
+  const fileName = `${baseName}.${format}`;
+  const payload = isJson ? content : `\uFEFF${content}`;
+  ensureNotCancelled(job);
+  downloadBlob(fileName, payload, isJson ? "application/json;charset=utf-8" : "text/csv;charset=utf-8");
+  return {
+    exportedCount: records.length,
+    fileCount: 1,
+    files: [{ name: fileName, targetLabel: format.toUpperCase(), records: records.length, bytes: new TextEncoder().encode(payload).length }]
+  };
 }
 
 function downloadBlob(fileName, content, type) {
@@ -642,7 +755,7 @@ function downloadBlob(fileName, content, type) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
 }
 
-function splitLetterboxdCsv(records, target = "account", maxBytes = 950000) {
+function splitLetterboxdCsv(records, target = "account", maxBytes = LETTERBOXD_SAFE_MAX_BYTES, maxRecords = LETTERBOXD_SAFE_MAX_RECORDS) {
   const columns = target === "account"
     ? ["Title", "Year", "Rating10", "WatchedDate", "Tags", "Review"]
     : target === "list"
@@ -654,19 +767,27 @@ function splitLetterboxdCsv(records, target = "account", maxBytes = 950000) {
   let lines = [header];
   let bytes = encoder.encode(`\uFEFF${header}\r\n`).length;
 
+  const pushPart = () => {
+    parts.push({
+      content: lines.join("\r\n"),
+      recordCount: lines.length - 1,
+      bytes: bytes - 2
+    });
+  };
+
   for (const source of records) {
     const record = target === "list" ? toLetterboxdListRecord(source) : toLetterboxdRecord(source);
     const line = columns.map(key => csvCell(record[key])).join(",");
     const lineBytes = encoder.encode(`${line}\r\n`).length;
-    if (lines.length > 1 && bytes + lineBytes > maxBytes) {
-      parts.push(lines.join("\r\n"));
+    if (lines.length > 1 && (bytes + lineBytes > maxBytes || lines.length - 1 >= maxRecords)) {
+      pushPart();
       lines = [header];
       bytes = encoder.encode(`\uFEFF${header}\r\n`).length;
     }
     lines.push(line);
     bytes += lineBytes;
   }
-  parts.push(lines.join("\r\n"));
+  pushPart();
   return parts;
 }
 
