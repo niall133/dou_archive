@@ -1042,7 +1042,8 @@ async function resetExtensionData() {
       type: "RESET_EXPORT_DATA"
     }).catch(() => null)));
     if (responses.some(response => response?.ok === false)) throw new Error("任务未清除");
-    await chrome.storage.local.clear();
+    // 只清除导出进度、状态与 Letterboxd 导入队列，保留“已完成引导”等设置。
+    await chrome.storage.local.remove(["exportDraft", "exportState", "letterboxdQueue"]);
     window.location.reload();
   } catch (error) {
     resettingData = false;

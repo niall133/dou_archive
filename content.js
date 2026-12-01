@@ -12,6 +12,9 @@ const DRAFT_VERSION = 3;
 const FETCH_TIMEOUT_MS = 30000;
 const LETTERBOXD_SAFE_MAX_BYTES = 800000;
 const LETTERBOXD_SAFE_MAX_RECORDS = 1500;
+const FETCH_RETRY_DELAYS_MS = [5000, 15000, 45000];
+const RATE_LIMIT_STATUSES = [403, 418, 429];
+const EXPORT_STORAGE_KEYS = ["exportDraft", "exportState", "letterboxdQueue"];
 const {
   CATEGORY_CONFIGS,
   cleanText,
@@ -31,6 +34,10 @@ let currentJob = null;
 let diagnosticJob = null;
 let resetPromise = null;
 let proxyRequestCounter = 0;
+// 每个页面独立的随机前缀，避免多个豆瓣标签页同时导出时请求编号相互冲突。
+const PROXY_ID_PREFIX = typeof globalThis.crypto?.randomUUID === "function"
+  ? globalThis.crypto.randomUUID()
+  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== "object") return false;
@@ -133,7 +140,7 @@ async function resetExportData() {
     abortJobRequests(job);
   }
   await Promise.allSettled(jobs.map(job => job.task));
-  await chrome.storage.local.clear();
+  await chrome.storage.local.remove(EXPORT_STORAGE_KEYS);
 }
 
 function getCategoryConfig(category = "movie") {
@@ -568,11 +575,40 @@ function displayDate(value) {
 }
 
 async function fetchDoubanHtml(job, url) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fetchDoubanHtmlOnce(job, url);
+    } catch (error) {
+      if (!error?.retryable || attempt >= FETCH_RETRY_DELAYS_MS.length || job.cancelRequested) throw error;
+      const delay = FETCH_RETRY_DELAYS_MS[attempt];
+      try {
+        await updateState({
+          detail: `${error.message.replace(/[。.]?$/, "")}，${Math.round(delay / 1000)} 秒后自动重试（第 ${attempt + 1}/${FETCH_RETRY_DELAYS_MS.length} 次）…`
+        });
+      } catch {
+        // 状态提示失败不影响重试本身。
+      }
+      await cancellableDelay(job, delay);
+    }
+  }
+}
+
+function retryableError(message) {
+  const error = new Error(message);
+  error.retryable = true;
+  return error;
+}
+
+function isRetryableStatus(status) {
+  return RATE_LIMIT_STATUSES.includes(status) || (status >= 500 && status <= 599);
+}
+
+async function fetchDoubanHtmlOnce(job, url) {
   ensureNotCancelled(job);
   const sameOrigin = typeof location?.origin === "string" && url.origin === location.origin;
 
   if (!sameOrigin && typeof chrome?.runtime?.sendMessage === "function") {
-    const requestId = `proxy-${++proxyRequestCounter}`;
+    const requestId = `proxy-${PROXY_ID_PREFIX}-${++proxyRequestCounter}`;
     job.activeProxyRequestId = requestId;
     try {
       let response;
@@ -591,13 +627,16 @@ async function fetchDoubanHtml(job, url) {
       }
       if (!response) throw new Error("无法连接到扩展后台服务，请重新加载扩展后重试。");
       if (response.aborted || job.cancelRequested) throw new DOMException("已暂停", "AbortError");
-      if (response.timedOut) throw new Error("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
-      if ([403, 418, 429].includes(response.status)) {
-        throw new Error("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
+      if (response.timedOut) throw retryableError("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
+      if (RATE_LIMIT_STATUSES.includes(response.status)) {
+        throw retryableError("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
       }
       if (!response.ok) {
-        if (response.status) throw new Error(`豆瓣页面返回了 ${response.status}，请稍后重试。`);
-        throw new Error(response.error || "跨子站读取豆瓣页面失败，请稍后重试。");
+        if (response.status) {
+          const message = `豆瓣页面返回了 ${response.status}，请稍后重试。`;
+          throw isRetryableStatus(response.status) ? retryableError(message) : new Error(message);
+        }
+        throw retryableError(response.error || "跨子站读取豆瓣页面失败，请稍后重试。");
       }
       if (/accounts\.douban\.com\/passport\/login/.test(response.url || "")) {
         throw new Error("登录状态已失效，请重新登录豆瓣后继续。");
@@ -623,10 +662,13 @@ async function fetchDoubanHtml(job, url) {
       signal: job.abortController.signal,
       headers: { Accept: "text/html,application/xhtml+xml" }
     });
-    if ([403, 418, 429].includes(response.status)) {
-      throw new Error("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
+    if (RATE_LIMIT_STATUSES.includes(response.status)) {
+      throw retryableError("豆瓣暂时限制了访问。请暂停一会儿，再选择“重试并继续”。");
     }
-    if (!response.ok) throw new Error(`豆瓣页面返回了 ${response.status}，请稍后重试。`);
+    if (!response.ok) {
+      const message = `豆瓣页面返回了 ${response.status}，请稍后重试。`;
+      throw isRetryableStatus(response.status) ? retryableError(message) : new Error(message);
+    }
     if (/accounts\.douban\.com\/passport\/login/.test(response.url)) {
       throw new Error("登录状态已失效，请重新登录豆瓣后继续。");
     }
@@ -634,7 +676,11 @@ async function fetchDoubanHtml(job, url) {
     if (timedOut) throw new Error("豆瓣页面响应超时。");
     return { html, url: response.url || url.href };
   } catch (error) {
-    if (timedOut) throw new Error("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
+    if (timedOut) throw retryableError("豆瓣页面响应超时，当前进度已保存，请稍后重试并继续。");
+    // fetch 本身抛出的 TypeError 代表网络中断等临时故障，可以自动重试。
+    if (error?.name === "TypeError" && !job.cancelRequested) {
+      throw retryableError("网络连接中断，当前进度已保存，请稍后重试并继续。");
+    }
     throw error;
   } finally {
     clearTimeout(timeoutId);
@@ -1234,7 +1280,7 @@ function toCsv(records, category = "movie") {
 
 function csvCell(value) {
   let text = value === null || value === undefined ? "" : String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

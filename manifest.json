@@ -50,8 +50,8 @@
     },
     {
       "matches": [
-        "https://letterboxd.com/list/*",
-        "https://letterboxd.com/*/list/*"
+        "https://letterboxd.com/list/new*",
+        "https://letterboxd.com/*/list/*/edit*"
       ],
       "js": [
         "letterboxd-list-bridge.js"
