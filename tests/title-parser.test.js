@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 
 require("../parser-utils.js");
 
-const { splitDisplayTitle, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
+const { splitDisplayTitle, parseBookInfo, parseMusicInfo, buildDateFilter, isDateInFilter, classifyDateFilter, extractUserIdFromDbcl2, extractUserIdFromMineUrl, toLetterboxdRecord, toLetterboxdListRecord } = globalThis.DoubanParserUtils;
 
 const cases = [
   ["痴迷 / Obsession", "痴迷", "Obsession"],
@@ -108,3 +108,26 @@ assert.deepEqual(toLetterboxdListRecord({
   Review: "正在重看；标签：王家卫,爱情；豆瓣标记日期：2025-06-12"
 });
 console.log("Letterboxd conversion: cases passed");
+
+assert.equal(extractUserIdFromMineUrl("https://book.douban.com/people/reader01/collect"), "reader01");
+assert.equal(extractUserIdFromMineUrl("https://music.douban.com/people/listener02/wish"), "listener02");
+assert.equal(extractUserIdFromMineUrl("https://www.douban.com/people/member03/"), "member03");
+assert.equal(extractUserIdFromMineUrl("https://evil.example.com/people/member03/"), "");
+
+assert.deepEqual(
+  parseBookInfo("[美] 弗雷达·麦克法登 / 张丽丽 / 华龄出版社 / 2024-6 / 59.00"),
+  { author: "[美] 弗雷达·麦克法登", publisher: "华龄出版社", publishDate: "2024-6" }
+);
+assert.deepEqual(
+  parseBookInfo("马伯庸 / 湖南文艺出版社 / 2022-10 / 45.00元"),
+  { author: "马伯庸", publisher: "湖南文艺出版社", publishDate: "2022-10" }
+);
+assert.deepEqual(
+  parseMusicInfo("Lauryn Hill / 1998-08-25 / 专辑 / Audio CD / 放克/灵歌/R&B"),
+  { artist: "Lauryn Hill", releaseDate: "1998-08-25", albumType: "专辑", medium: "Audio CD", genre: "放克/灵歌/R&B" }
+);
+assert.deepEqual(
+  parseMusicInfo("吴青峰 / 2022-09-30 / 专辑 / CD / 流行"),
+  { artist: "吴青峰", releaseDate: "2022-09-30", albumType: "专辑", medium: "CD", genre: "流行" }
+);
+console.log("book/music info & multi-subdomain parsing: cases passed");

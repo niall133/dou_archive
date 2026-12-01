@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>纳豆 · 详细使用说明 (dou_archive)</title>
+    <link rel="icon" type="image/png" href="assets/icon-32.png" />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f6f7f6;
+        --surface-strong: #eef0ee;
+        --ink: #141514;
+        --ink-soft: #3a3f3c;
+        --muted: #6c726f;
+        --line: rgba(20, 21, 20, 0.08);
+        --line-strong: rgba(20, 21, 20, 0.16);
+        --accent: #0b8a5b;
+        --accent-deep: #066340;
+        --accent-soft: #eaf5f0;
+        --warn-bg: #fdf6ea;
+        --warn-border: rgba(180, 114, 18, 0.34);
+        --warn-ink: #724505;
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; background: var(--bg); }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.7;
+      }
+
+      .page {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 40px 28px 72px;
+      }
+
+      .hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding-bottom: 28px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 28px;
+      }
+
+      .hero-brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .hero-logo {
+        width: 56px;
+        height: 56px;
+        flex: none;
+      }
+
+      .hero h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      .hero-sub {
+        margin: 4px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-soft);
+      }
+
+      .pill.accent {
+        background: var(--accent-soft);
+        border-color: rgba(11, 138, 91, 0.24);
+        color: var(--accent-deep);
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 32px;
+      }
+
+      .toc a {
+        text-decoration: none;
+        padding: 7px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 500;
+        transition: background 140ms ease, border-color 140ms ease;
+      }
+
+      .toc a:hover {
+        background: var(--surface-strong);
+        border-color: var(--line-strong);
+      }
+
+      section.block {
+        margin-bottom: 40px;
+        scroll-margin-top: 24px;
+      }
+
+      section.block h2 {
+        margin: 0 0 14px;
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .section-num {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 8px;
+        background: var(--ink);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        flex: none;
+      }
+
+      .lead {
+        margin: 0 0 16px;
+        font-size: 14px;
+        color: var(--ink-soft);
+      }
+
+      .step-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .step-card {
+        padding: 16px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .step-card .tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--accent-deep);
+        background: var(--accent-soft);
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+      }
+
+      .step-card h3 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .step-card p {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      .two-col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .card {
+        padding: 18px 20px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .card h3 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .card ul {
+        margin: 0;
+        padding-left: 18px;
+        display: grid;
+        gap: 8px;
+        font-size: 13.5px;
+        color: var(--ink-soft);
+      }
+
+      .card strong { color: var(--ink); }
+
+      .callout {
+        padding: 16px 18px;
+        border-radius: 14px;
+        border: 1px solid var(--warn-border);
+        border-left: 4px solid #d98a16;
+        background: var(--warn-bg);
+        color: var(--warn-ink);
+        font-size: 13.5px;
+        margin-top: 14px;
+      }
+
+      .callout strong {
+        display: block;
+        font-size: 14px;
+        margin-bottom: 4px;
+        color: #5c3200;
+      }
+
+      .callout.safe {
+        border-color: rgba(11, 138, 91, 0.28);
+        border-left-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent-deep);
+      }
+
+      .callout.safe strong { color: #054d32; }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        font-size: 13px;
+        background: var(--bg);
+      }
+
+      th, td {
+        padding: 11px 14px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--surface);
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      tr:last-child td { border-bottom: 0; }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        padding: 1px 6px;
+        border-radius: 6px;
+        background: var(--surface-strong);
+        color: var(--ink);
+      }
+
+      .faq-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .faq-item {
+        padding: 15px 18px;
+        border-radius: 13px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+      }
+
+      .faq-item h3 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .faq-item p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      footer {
+        margin-top: 48px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 780px) {
+        .step-grid, .two-col { grid-template-columns: 1fr; }
+        .hero { flex-direction: column; align-items: flex-start; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero">
+        <div class="hero-brand">
+          <img class="hero-logo" src="assets/dou_archive-logo.svg" alt="纳豆图标" />
+          <div>
+            <h1>纳豆 · dou_archive 详细使用说明</h1>
+            <p class="hero-sub">把自己的豆瓣电影、读书、音乐记录完整保存到本地，或顺滑迁移至 Letterboxd。</p>
+            <div class="pill-row">
+              <span class="pill accent">v1.0.0</span>
+              <span class="pill">100% 浏览器本机处理</span>
+              <span class="pill">零第三方服务器</span>
+              <span class="pill">电影 · 读书 · 音乐全支持</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <nav class="toc" aria-label="目录导航">
+        <a href="#quickstart">1. 快速上手</a>
+        <a href="#local-export">2. 本地导出与字段</a>
+        <a href="#time-filter">3. 精细时间筛选</a>
+        <a href="#letterboxd">4. Letterboxd 迁移指南</a>
+        <a href="#privacy">5. 隐私与本地安全</a>
+        <a href="#faq">6. 常见问题</a>
+      </nav>
+
+      <section id="quickstart" class="block">
+        <h2><span class="section-num">1</span>快速上手（4 步完成）</h2>
+        <p class="lead">无需配置复杂参数，打开豆瓣后跟着扩展里的对话引导一步步点击即可。</p>
+        <div class="step-grid">
+          <article class="step-card">
+            <span class="tag">Step 0</span>
+            <h3>登录账号</h3>
+            <p>先在浏览器登录你的<strong>豆瓣账号</strong>（迁移 Letterboxd 也需提前登录 <strong>Letterboxd 账号</strong>），再点击右上角纳豆图标。</p>
+          </article>
+          <article class="step-card">
+            <span class="tag">Step 1</span>
+            <h3>选择导出方式</h3>
+            <p>决定「导出豆瓣记录到本地」（书影音全支持）还是「将电影一键导入 Letterboxd」。</p>
+          </article>
+          <article class="step-card">
+            <span class="tag">Step 2</span>
+            <h3>混选内容与状态</h3>
+            <p>按品类独立勾选看过/想看/在看、读过/想读/在读、听过/想听/在听，支持任意跨品类组合。</p>
+          </article>
+          <article class="step-card">
+            <span class="tag">Step 3-4</span>
+            <h3>设定时间并确认</h3>
+            <p>统一或逐项设定标记时间，在最终清单页核对（点击任意时间胶囊可单改），一键开始。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="local-export" class="block">
+        <h2><span class="section-num">2</span>豆瓣书影音本地导出与字段说明</h2>
+        <p class="lead">选择「导出豆瓣记录到本地」时，支持 <strong>CSV 表格</strong>（按品类分别生成独立文件，避免不同品类表头混乱，自带 UTF-8 BOM，Excel / WPS 直接打开不乱码）和 <strong>JSON 备份</strong>（完整结构化数据，便于二次整理）。</p>
+        <table>
+          <thead>
+            <tr>
+              <th>品类</th>
+              <th>支持状态</th>
+              <th>自动拆分与导出的核心字段</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>电影</strong></td>
+              <td>看过 / 想看 / 在看</td>
+              <td>中文片名、原名/别名、上映年份、评分（1-5 星）、标记日期、标签、短评、影片信息、豆瓣链接、封面链接</td>
+            </tr>
+            <tr>
+              <td><strong>读书</strong></td>
+              <td>读过 / 想读 / 在读</td>
+              <td>书名、原名/副标题、<strong>作者</strong>、<strong>出版社</strong>、<strong>出版时间</strong>、评分、标记日期、标签、短评、豆瓣链接、封面链接</td>
+            </tr>
+            <tr>
+              <td><strong>音乐</strong></td>
+              <td>听过 / 想听 / 在听</td>
+              <td>专辑名、别名、<strong>歌手/表演者</strong>、<strong>发行时间</strong>、<strong>专辑类型</strong>、<strong>介质</strong>、<strong>流派</strong>、评分、标记日期、标签、短评、豆瓣链接</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="time-filter" class="block">
+        <h2><span class="section-num">3</span>精细时间筛选与逐项微调</h2>
+        <div class="two-col">
+          <article class="card">
+            <h3>三种时间模式</h3>
+            <ul>
+              <li><strong>全部时间</strong>：导出该状态下的所有历史记录。</li>
+              <li><strong>按年月</strong>：支持按整年（例如 2025 年全年）或指定某一年某一月导出。</li>
+              <li><strong>自定义区间</strong>：自由选择起始与结束日期，可勾选「结束日期设为今天」。</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>多项混选与随时微调</h3>
+            <ul>
+              <li><strong>统一或逐项设定</strong>：勾选 2 项及以上时，可选择「全部使用同一个时间段」，或「逐项分别设定时间」（例如：电影看过选 2025 年 + 电影想看选全部 + 读书想读选 2024 年）。</li>
+              <li><strong>确认页一键单改</strong>：进入最后一步确认清单后，直接点击任意一项右侧的时间胶囊，就能单独修改该项时间并立即返回确认页。</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="letterboxd" class="block">
+        <h2><span class="section-num">4</span>Letterboxd 一键迁移指南（必读）</h2>
+        <p class="lead">选择「将电影一键导入 Letterboxd」前，请先确保当前浏览器已登录 <strong>Letterboxd 账号</strong>（扩展不会索要密码，仅复用浏览器登录态）。抓取完成后会自动生成兼容 CSV（超大数据自动保守分片排队），并打开对应页面帮你填好文件。</p>
+        <table>
+          <thead>
+            <tr>
+              <th>豆瓣状态</th>
+              <th>Letterboxd 目标页面</th>
+              <th>迁移内容说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>看过</strong>（推荐）</td>
+              <td><code>letterboxd.com/import/</code></td>
+              <td>写入观影记录（Watched / Diary），保留评分、标记日期、标签与短评。</td>
+            </tr>
+            <tr>
+              <td><strong>想看</strong>（推荐）</td>
+              <td><code>letterboxd.com/.../watchlist/</code></td>
+              <td>批量加入个人 Watchlist。</td>
+            </tr>
+            <tr>
+              <td><strong>在看</strong>（谨慎选择）</td>
+              <td><code>letterboxd.com/list/new/</code></td>
+              <td>自动新建普通列表并填充片单（Letterboxd 本身没有“在看”状态）。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout">
+          <strong>⚠ 重要提醒 1：为什么建议只导出「看过」和「想看」？</strong>
+          豆瓣「在看」里绝大多数是电视剧或连载剧集，而 Letterboxd 以电影为主、对电视剧的适配很差，导入后经常需要手动修改条目信息，甚至数据库中根本没有该剧集。除非你的「在看」里主要是电影，否则建议只迁移「看过」和「想看」。
+        </div>
+
+        <div class="callout">
+          <strong>⚠ 重要提醒 2：自动填好文件后，请务必手动点击页面上的保存/导入按钮！</strong>
+          出于数据安全与核对需要，纳豆导入助手只会帮你自动上传 CSV 文件，<strong>不会代替你点击最终提交</strong>。页面加载出匹配列表后，请核对片名与年份是否有同名误匹配，然后<strong>向下滚动页面到底部，手动点击绿色 Import 按钮（新建列表页为绿色 Save 按钮）</strong>完成保存，确认保存成功后再点击助手里的「我已保存，继续下一批 / 关闭助手」。
+        </div>
+      </section>
+
+      <section id="privacy" class="block">
+        <h2><span class="section-num">5</span>隐私与 100% 本地安全承诺</h2>
+        <div class="callout safe">
+          <strong>零后端 · 零统计 · 零上传</strong>
+          纳豆没有账号服务器、在线数据库或任何第三方统计脚本。你的所有豆瓣记录只在当前浏览器本机读取、解析与整理；本地导出文件直接进入你的浏览器下载目录，Letterboxd 迁移文件也只在你主动打开的官方页面中由浏览器本地注入。
+        </div>
+        <div class="two-col" style="margin-top: 14px;">
+          <article class="card">
+            <h3>最小权限范围</h3>
+            <ul>
+              <li>仅在豆瓣官方域名（<code>movie / book / music / www.douban.com</code>）读取你本人已登录可见的书影音记录。</li>
+              <li>仅在 Letterboxd 官方域名（<code>letterboxd.com</code>）运行导入助手，协助填充本地队列中的 CSV。</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>随时可控与清理</h3>
+            <ul>
+              <li>所有导出进度仅保存在浏览器本地 <code>chrome.storage.local</code> 中，用于断点续传。</li>
+              <li>任何时候都可以点击扩展弹窗底部的<strong>「重置」</strong>按钮，一键清空本地缓存任务与导入队列。</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="faq" class="block">
+        <h2><span class="section-num">6</span>常见问题（FAQ）</h2>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>Q1：打开扩展提示“未连接豆瓣”怎么办？</h3>
+            <p>请先在浏览器中打开任意豆瓣网页（如豆瓣电影首页）并确认已登录自己的账号，然后按 F5 刷新该豆瓣页面，再重新点击扩展图标即可自动连接。</p>
+          </article>
+          <article class="faq-item">
+            <h3>Q2：导出很多条记录时，触发豆瓣频率限制或安全验证怎么办？</h3>
+            <p>纳豆默认已采用温和的翻页间隔。如果记录数达到数千条，建议在最后一步确认页点击右上角齿轮 ⚙，将请求速度调为<strong>「保守」</strong>；若中途弹出验证，只需暂停并在豆瓣页面完成验证后点击继续，扩展会自动从断点接着抓取，不会丢失已抓取的数据。</p>
+          </article>
+          <article class="faq-item">
+            <h3>Q3：Letterboxd 导入页没有自动填上 CSV 怎么办？</h3>
+            <p>如果刚更新过扩展，请先按 F5 刷新当前的 Letterboxd 页面；若遇 Cloudflare 安全验证，请先完成验证再点助手里的「重试上传」。任何时候也可以点击助手中的「下载本批 CSV」手动选择文件兜底。</p>
+          </article>
+          <article class="faq-item">
+            <h3>Q4：Letterboxd 为什么个别电影匹配错了或没匹配上？</h3>
+            <p>Letterboxd 依据片名与上映年份进行模糊匹配，部分译名差异、短片或剧集可能出现偏差。这也是为什么扩展要求你在 Letterboxd 确认页核对后再手动点击页面 Import / Save 按钮。</p>
+          </article>
+        </div>
+      </section>
+
+      <footer>
+        <span>纳豆 · dou_archive（v1.0.0）</span>
+        <span>本工具为独立开发的非官方工具，与豆瓣及 Letterboxd 无隶属或背书关系。</span>
+      </footer>
+    </main>
+  </body>
+</html>

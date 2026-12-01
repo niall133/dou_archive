@@ -9,135 +9,266 @@
   </head>
   <body>
     <main class="app-shell">
-      <header class="masthead">
-        <img class="product-mark" src="assets/dou_archive-logo.svg" alt="" />
-        <div>
-          <p class="eyebrow">dou_archive</p>
+      <header class="topbar">
+        <div class="brand">
+          <img class="product-mark" src="assets/dou_archive-logo.svg" alt="" />
           <h1>纳豆</h1>
+          <span class="version">v1.0.0</span>
         </div>
-        <span class="version">v0.12.10</span>
+        <div id="connectionCard" class="conn-pill" aria-live="polite">
+          <span id="connectionDot" class="status-dot"></span>
+          <strong id="connectionTitle">连接中</strong>
+          <span id="connectionHint" class="sr-only"></span>
+        </div>
       </header>
 
-      <section id="connectionCard" class="connection-card" aria-live="polite">
-        <span id="connectionDot" class="status-dot"></span>
-        <div class="connection-copy">
-          <strong id="connectionTitle">正在连接豆瓣电影</strong>
-          <span id="connectionHint">请稍候</span>
-        </div>
-      </section>
+      <!-- 统一幕间文字舞台：先居中涌现，后慢慢淡出 -->
+      <div id="interludeStage" class="interlude-stage hidden" aria-live="polite" title="点击可立即进入选项">
+        <p id="interludeText" class="interlude-text"></p>
+      </div>
 
+      <!-- 未连接态 -->
       <section id="setupPanel" class="setup-panel hidden">
-        <p><strong>仅支持桌面版 Chrome / Edge</strong><br />请先登录豆瓣，再打开任意豆瓣电影页面并刷新；不需要停留在某个具体列表页。</p>
-        <button id="openDoubanButton" class="secondary-button" type="button">打开豆瓣电影</button>
-      </section>
-
-      <details id="usageGuide" class="usage-guide">
-        <summary>
-          <span>使用指南</span>
-          <small>豆瓣导出与 Letterboxd 上传</small>
-        </summary>
-        <div class="usage-guide-body">
-          <div class="guide-intro">
-            <strong>先看这里</strong>
-            <span>纳豆负责从豆瓣生成文件，Letterboxd 上传请在对应网页完成。</span>
-          </div>
-          <ol class="guide-steps">
-            <li><strong>连接豆瓣</strong><span>在桌面版 Chrome / Edge 登录豆瓣，打开任意 <code>movie.douban.com</code> 页面并刷新。</span></li>
-            <li><strong>生成文件</strong><span>选择看过、想看或在看；需要迁移到 Letterboxd 时，在“文件格式”中选择 <b>Letterboxd</b>。</span></li>
-            <li><strong>逐个上传</strong><span>按下面的文件名、网址和按钮操作，完成后检查匹配结果再确认。</span></li>
-          </ol>
-
-          <h3>Letterboxd 上传入口</h3>
-          <div class="guide-route-list">
-            <article class="guide-route watched">
-              <div class="guide-route-heading"><span class="guide-status">看过</span><code>letterboxd-watched-*.csv</code></div>
-              <a href="https://letterboxd.com/import/" target="_blank" rel="noreferrer">https://letterboxd.com/import/</a>
-              <p>点击 <b>SELECT A FILE</b> 选择 CSV，检查匹配结果后确认导入。</p>
-            </article>
-            <article class="guide-route wished">
-              <div class="guide-route-heading"><span class="guide-status">想看</span><code>letterboxd-watchlist-*.csv</code></div>
-              <a href="https://letterboxd.com/watchlist/" target="_blank" rel="noreferrer">https://letterboxd.com/watchlist/</a>
-              <p>点击侧栏 <b>Import films to watchlist</b> 选择 CSV，最后点击 <b>Add films to watchlist</b>。</p>
-            </article>
-            <article class="guide-route watching">
-              <div class="guide-route-heading"><span class="guide-status">在看</span><code>letterboxd-list-*.csv</code></div>
-              <a href="https://letterboxd.com/list/new/" target="_blank" rel="noreferrer">https://letterboxd.com/list/new/</a>
-              <p>填写列表标题后点击 <b>Import</b> 选择 CSV；已有列表可进入其编辑页导入。</p>
-            </article>
-          </div>
-
-          <div class="guide-notes">
-            <p><strong>多个文件：</strong>同一目标的 <code>part</code> 文件需要逐个上传，每个文件都包含表头。</p>
-            <p><strong>匹配检查：</strong>请重点检查电视剧、同名影片和未识别条目；大文件仍卡顿时，可回到导出设置按日期拆分。</p>
-            <p><strong>官方说明：</strong><a href="https://letterboxd.com/about/importing-data/" target="_blank" rel="noreferrer">Letterboxd 导入文档</a>。</p>
-          </div>
+        <div class="stage-content">
+          <p id="setupSubPrompt" class="stage-kicker">打开任意豆瓣页面并登录后刷新</p>
+          <button id="openDoubanButton" class="primary-button center" type="button">打开豆瓣页面 ↗</button>
         </div>
-      </details>
+      </section>
 
       <section id="exportPanel" class="export-panel hidden">
         <div id="manualIdRow" class="manual-id-row hidden">
-          <label for="userIdInput">豆瓣账号 ID</label>
-          <input id="userIdInput" type="text" inputmode="text" autocomplete="off" placeholder="例如 12345678" />
-          <p>自动识别失败时，可填写账号 ID 或粘贴自己的豆瓣个人主页网址。</p>
+          <input id="userIdInput" type="text" inputmode="text" autocomplete="off" placeholder="输入豆瓣账号 ID 或主页链接" />
         </div>
 
-        <div id="onboardingSteps" class="onboarding-steps" aria-label="首次使用步骤">
-          <span class="done">1 连接豆瓣</span><span class="active">2 选择范围</span><span>3 下载文件</span>
+        <div id="onboardingSteps" class="hidden" aria-hidden="true"></div>
+
+        <!-- 极简进度点 -->
+        <div id="stepDots" class="step-dots" aria-label="引导进度">
+          <span class="step-dot active" data-dot="1"></span>
+          <span class="step-dot" data-dot="2"></span>
+          <span class="step-dot" data-dot="3"></span>
+          <span class="step-dot" data-dot="4"></span>
         </div>
 
-        <details id="advancedExportSettings" class="advanced-export-settings" open>
-          <summary>
-            <span>导出设置</span>
-            <small>范围、日期、格式与请求速度</small>
-          </summary>
-          <div class="advanced-export-body">
-            <button id="checkButton" class="check-button" type="button">检查页面兼容性</button>
-            <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
-              <div class="progress-heading">
-                <span id="progressLabel">准备中</span>
-                <strong id="progressCount">0 条</strong>
-              </div>
-              <div class="progress-track"><span id="progressBar"></span></div>
-              <p id="progressDetail">正在整理导出任务…</p>
-            </section>
+        <p id="errorMessage" class="error-message hidden" role="alert"></p>
 
-        <fieldset>
-          <legend>导出范围</legend>
-          <div class="status-grid">
-            <label class="status-choice watched">
-              <input type="checkbox" name="status" value="collect" checked />
-              <span class="status-glyph">✓</span>
-              <span><strong>看过</strong><small>评分·日期·短评</small></span>
-            </label>
-            <label class="status-choice wished">
-              <input type="checkbox" name="status" value="wish" checked />
-              <span class="status-glyph">＋</span>
-              <span><strong>想看</strong><small>日期·标签·备注</small></span>
-            </label>
-            <label class="status-choice watching">
-              <input type="checkbox" name="status" value="do" checked />
-              <span class="status-glyph">▶</span>
-              <span><strong>在看</strong><small>当前观看记录</small></span>
-            </label>
-          </div>
-        </fieldset>
+        <!-- 完成态极简收尾屏 -->
+        <section id="completedLanding" class="wizard-step hidden" data-step="done">
+          <div class="stage-content">
+            <p class="stage-kicker">上次任务已完成</p>
+            <div class="intent-stack">
+              <button id="viewLastExportBtn" class="intent-card" type="button">
+                <span class="intent-icon accent" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>查看本次导出结果</strong>
+                  <small id="completedLandingMeta">查看已整理的文件与导入入口</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </button>
 
-        <fieldset class="date-fieldset">
-          <legend>标记日期</legend>
-          <div class="date-filter-card">
-            <div class="date-mode-control">
-              <label><input type="radio" name="dateMode" value="all" checked /><span>全部</span></label>
-              <label><input type="radio" name="dateMode" value="month" /><span>按年 / 月</span></label>
-              <label><input type="radio" name="dateMode" value="range" /><span>日期区间</span></label>
+              <button id="exportAgainBtn" class="intent-card" type="button">
+                <span class="intent-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>我还想再导出一次</strong>
+                  <small>重新选择内容、状态与时间</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </button>
             </div>
-            <div id="monthSelector" class="date-selector hidden">
-              <label for="yearInput">
-                <span>年份</span>
-                <input id="yearInput" type="number" min="1900" max="2100" step="1" inputmode="numeric" />
+          </div>
+        </section>
+
+        <!-- Step 1: 目的 -->
+        <section class="wizard-step" data-step="1">
+          <div class="stage-content">
+            <p class="stage-kicker">选择导出方式</p>
+            <div class="intent-stack">
+              <label class="intent-card" data-intent-card="local">
+                <input type="radio" name="intent" value="local" checked />
+                <span class="intent-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" x2="12" y1="15" y2="3" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>导出豆瓣记录到本地</strong>
+                  <small>电影 · 读书 · 音乐 → CSV / JSON</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
               </label>
-              <label for="monthSelect">
-                <span>月份</span>
-                <select id="monthSelect">
+
+              <label class="intent-card" data-intent-card="letterboxd">
+                <input type="radio" name="intent" value="letterboxd" />
+                <span class="intent-icon accent" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>将电影一键导入 Letterboxd</strong>
+                  <small>需登录 Letterboxd · 自动填表</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2: 独立品类×状态自由混选 -->
+        <section class="wizard-step hidden" data-step="2">
+          <div class="stage-content">
+            <p id="step2Kicker" class="stage-kicker">选择内容与状态（可自由混选）</p>
+            <div class="matrix-list">
+              <div class="matrix-row" data-matrix-category="movie">
+                <div class="matrix-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="18" x="3" y="3" rx="2" />
+                    <path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" />
+                  </svg>
+                  <span>电影</span>
+                </div>
+                <div class="pill-group">
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="movie" data-status="collect" checked /><span>看过</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="movie" data-status="wish" /><span>想看</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="movie" data-status="do" /><span>在看</span></label>
+                </div>
+              </div>
+
+              <div class="matrix-row" data-matrix-category="book">
+                <div class="matrix-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 7v14" />
+                    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+                  </svg>
+                  <span>读书</span>
+                </div>
+                <div class="pill-group">
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="book" data-status="collect" /><span>读过</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="book" data-status="wish" /><span>想读</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="book" data-status="do" /><span>在读</span></label>
+                </div>
+              </div>
+
+              <div class="matrix-row" data-matrix-category="music">
+                <div class="matrix-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18V5l12-2v13" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="18" cy="16" r="3" />
+                  </svg>
+                  <span>音乐</span>
+                </div>
+                <div class="pill-group">
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="music" data-status="collect" /><span>听过</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="music" data-status="wish" /><span>想听</span></label>
+                  <label class="toggle-pill"><input type="checkbox" name="matrix" data-cat="music" data-status="do" /><span>在听</span></label>
+                </div>
+              </div>
+            </div>
+
+            <div id="letterboxdDoTip" class="lb-do-tip hidden" role="note">
+              <div class="lb-do-tip-body">
+                <span class="lb-do-dot" aria-hidden="true"></span>
+                <p id="letterboxdDoTipText">豆瓣「在看」多为剧集，Letterboxd 适配较差，导入后可能需手动修改或缺少条目。</p>
+              </div>
+              <button id="letterboxdRecommendBtn" class="lb-do-tip-action" type="button">仅选看过 / 想看</button>
+            </div>
+
+            <div class="hidden" aria-hidden="true">
+              <input type="checkbox" name="category" value="movie" checked />
+              <input type="checkbox" name="category" value="book" />
+              <input type="checkbox" name="category" value="music" />
+              <input type="checkbox" name="status" value="collect" checked />
+              <input type="checkbox" name="status" value="wish" />
+              <input type="checkbox" name="status" value="do" />
+              <span id="statusCollectTitle"></span>
+              <span id="statusWishTitle"></span>
+              <span id="statusDoTitle"></span>
+            </div>
+
+            <div class="nav-row">
+              <button id="step2BackBtn" class="ghost-button" type="button">返回</button>
+              <button id="step2NextBtn" class="primary-button" type="button">
+                <span>下一步</span>
+                <span class="arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2.5: 多项时的时间模式分流 -->
+        <section class="wizard-step hidden" data-step="time-strategy">
+          <div class="stage-content">
+            <p class="stage-kicker">时间范围设定</p>
+            <div class="intent-stack">
+              <button id="sameTimeRangeBtn" class="intent-card" type="button">
+                <span class="intent-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>全部使用同一个时间段</strong>
+                  <small id="sameTimeMeta">统一选一次，确认页仍可单独微调</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </button>
+
+              <button id="separateTimeRangeBtn" class="intent-card" type="button">
+                <span class="intent-icon accent" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="8" y1="6" x2="21" y2="6" />
+                    <line x1="8" y1="12" x2="21" y2="12" />
+                    <line x1="8" y1="18" x2="21" y2="18" />
+                    <circle cx="4" cy="6" r="1" />
+                    <circle cx="4" cy="12" r="1" />
+                    <circle cx="4" cy="18" r="1" />
+                  </svg>
+                </span>
+                <span class="intent-text">
+                  <strong>逐项分别设定时间</strong>
+                  <small id="separateTimeMeta">依次为每一项分别设定时间</small>
+                </span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </button>
+            </div>
+            <div class="nav-row">
+              <button id="timeStrategyBackBtn" class="ghost-button full" type="button">返回修改内容</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3: 时间选择（统一或按品类依次复用） -->
+        <section class="wizard-step hidden" data-step="3">
+          <div class="stage-content">
+            <p id="timeStepKicker" class="stage-kicker">选择标记时间</p>
+            <div id="timeStepChips" class="chip-row"></div>
+
+            <div class="control-block">
+              <div class="segmented">
+                <label><input type="radio" name="dateMode" value="all" checked /><span>全部时间</span></label>
+                <label><input type="radio" name="dateMode" value="month" /><span>按年月</span></label>
+                <label><input type="radio" name="dateMode" value="range" /><span>自定义区间</span></label>
+              </div>
+
+              <div id="monthSelector" class="date-inputs hidden">
+                <input id="yearInput" type="number" min="1900" max="2100" step="1" inputmode="numeric" aria-label="年份" />
+                <select id="monthSelect" aria-label="月份">
                   <option value="0">全年</option>
                   <option value="1">1 月</option>
                   <option value="2">2 月</option>
@@ -152,82 +283,121 @@
                   <option value="11">11 月</option>
                   <option value="12">12 月</option>
                 </select>
-              </label>
-            </div>
-            <div id="rangeSelector" class="range-selector hidden">
-              <div class="range-date-grid">
-                <label for="rangeStartInput">
-                  <span>起始日期（含）</span>
-                  <input id="rangeStartInput" type="date" />
-                </label>
-                <label for="rangeEndInput">
-                  <span>结束日期（含）</span>
-                  <input id="rangeEndInput" type="date" />
+              </div>
+
+              <div id="rangeSelector" class="range-box hidden">
+                <div class="date-inputs">
+                  <input id="rangeStartInput" type="date" aria-label="起始日期" />
+                  <input id="rangeEndInput" type="date" aria-label="结束日期" />
+                </div>
+                <label class="inline-check" for="toTodayCheckbox">
+                  <input id="toTodayCheckbox" type="checkbox" checked />
+                  <span>结束日期设为今天</span>
                 </label>
               </div>
-              <label class="today-option" for="toTodayCheckbox">
-                <input id="toTodayCheckbox" type="checkbox" checked />
-                <span>结束日期设为今天</span>
-              </label>
             </div>
-            <p>依据豆瓣标记日期筛选，不依据影片上映日期。</p>
-          </div>
-        </fieldset>
 
-        <div class="options-row">
-          <fieldset class="compact-fieldset">
-            <legend>文件格式</legend>
-            <div class="segmented-control">
-              <label><input type="radio" name="format" value="csv" checked /><span>CSV</span></label>
-              <label><input type="radio" name="format" value="json" /><span>JSON</span></label>
-              <label><input type="radio" name="format" value="letterboxd" /><span>Letterboxd</span></label>
-            </div>
-            <div id="letterboxdHelp" class="letterboxd-help hidden">
-              <p>导出后按“使用指南”中的文件名、网址和按钮上传。</p>
-              <button id="openUsageGuideButton" class="inline-guide-button" type="button">查看 Letterboxd 上传步骤</button>
-            </div>
-          </fieldset>
-          <label class="speed-field" for="speedSelect">
-            <span>请求速度</span>
-            <select id="speedSelect">
-              <option value="3200" selected>标准</option>
-              <option value="2200">较快</option>
-              <option value="4500">保守</option>
-            </select>
-          </label>
-        </div>
-          </div>
-        </details>
-
-        <section id="successMoment" class="success-moment hidden" aria-live="polite">
-          <span class="success-moment-icon" aria-hidden="true">✓</span>
-          <div>
-            <strong id="successMomentTitle">观影记录已安全保存</strong>
-            <p id="successMomentDetail">文件已经保存到浏览器的下载目录。</p>
-            <ul id="downloadSummary" class="download-summary hidden" aria-label="已生成文件"></ul>
-            <div id="letterboxdImportActions" class="letterboxd-import-actions hidden">
-              <button id="openLetterboxdAccountButton" class="letterboxd-import-button hidden" type="button">打开看过 · SELECT A FILE</button>
-              <button id="openLetterboxdWatchlistButton" class="letterboxd-import-button hidden" type="button">打开想看 · Import films to watchlist</button>
-              <button id="openLetterboxdListButton" class="letterboxd-import-button hidden" type="button">打开在看 · Import</button>
+            <div class="nav-row">
+              <button id="step3BackBtn" class="ghost-button" type="button">返回</button>
+              <button id="step3NextBtn" class="primary-button" type="button">
+                <span id="step3NextText">下一步</span>
+                <span class="arrow" aria-hidden="true">→</span>
+              </button>
             </div>
           </div>
         </section>
 
-        <p id="errorMessage" class="error-message hidden" role="alert"></p>
+        <!-- Step 4: 最终汇总确认与执行 -->
+        <section class="wizard-step hidden" data-step="4">
+          <div class="stage-content">
+            <div id="step4ConfigArea">
+              <div class="kicker-row">
+                <p id="step4Kicker" class="stage-kicker">确认本次导出设置</p>
+                <button id="toggleToolsBtn" class="icon-button" type="button" title="速度与诊断" aria-label="速度与诊断">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                  </svg>
+                </button>
+              </div>
 
-        <div class="action-row">
-          <button id="startButton" class="primary-button" type="button">
-            <span id="startButtonText">导出全部观影记录</span>
-            <span class="arrow" aria-hidden="true">↗</span>
-          </button>
-          <button id="cancelButton" class="cancel-button hidden" type="button">暂停</button>
-        </div>
+              <!-- 清晰的按品类汇总确认卡片 -->
+              <ul id="confirmSummaryList" class="confirm-summary-list" aria-label="导出配置汇总"></ul>
+
+              <div id="localFormatSection" class="control-block">
+                <div class="segmented two">
+                  <label><input type="radio" name="format" value="csv" checked /><span>CSV 表格</span></label>
+                  <label><input type="radio" name="format" value="json" /><span>JSON 备份</span></label>
+                  <label class="hidden"><input type="radio" name="format" value="letterboxd" /><span>Letterboxd</span></label>
+                </div>
+              </div>
+
+              <div id="formatConstraintHint" class="hidden"></div>
+
+              <div id="letterboxdHelp" class="lb-option hidden">
+                <label class="inline-check strong" for="autoOpenLetterboxdCheckbox">
+                  <input id="autoOpenLetterboxdCheckbox" type="checkbox" checked />
+                  <span>整理完自动打开 Letterboxd 确认页</span>
+                </label>
+                <div class="lb-meta-row">
+                  <span class="lb-meta-note">需在当前浏览器已登录 Letterboxd</span>
+                  <button id="openLetterboxdSignInBtn" class="inline-link-btn" type="button">去登录 ↗</button>
+                </div>
+              </div>
+
+              <div id="advancedExportSettings" class="tools-drawer hidden">
+                <div class="tools-grid">
+                  <select id="speedSelect" aria-label="请求速度">
+                    <option value="3200" selected>标准速度</option>
+                    <option value="2200">较快</option>
+                    <option value="4500">保守</option>
+                  </select>
+                  <button id="checkButton" class="subtle-button" type="button">兼容性检查</button>
+                </div>
+              </div>
+            </div>
+
+            <section id="progressPanel" class="progress-panel hidden" aria-live="polite">
+              <div class="progress-heading">
+                <span id="progressLabel">准备中</span>
+                <strong id="progressCount">0 条</strong>
+              </div>
+              <div class="progress-track"><span id="progressBar"></span></div>
+              <p id="progressDetail"></p>
+            </section>
+
+            <section id="successMoment" class="success-moment hidden" aria-live="polite">
+              <div class="success-head">
+                <span class="success-dot" aria-hidden="true">✓</span>
+                <strong id="successMomentTitle">都为你整理好了</strong>
+              </div>
+              <p id="successMomentDetail"></p>
+              <ul id="downloadSummary" class="download-summary hidden"></ul>
+              <div id="letterboxdImportActions" class="letterboxd-import-actions hidden">
+                <button id="startLetterboxdAutoImportButton" class="accent-button hidden" type="button">打开 Letterboxd 确认页 ↗</button>
+                <button id="downloadLetterboxdBackupButton" class="subtle-button hidden" type="button">下载 CSV 备份</button>
+                <button id="openLetterboxdAccountButton" class="subtle-button hidden" type="button">看过 · Import</button>
+                <button id="openLetterboxdWatchlistButton" class="subtle-button hidden" type="button">想看 · Watchlist</button>
+                <button id="openLetterboxdListButton" class="subtle-button hidden" type="button">在看 · List</button>
+              </div>
+            </section>
+
+            <div class="nav-row">
+              <button id="step4BackBtn" class="ghost-button" type="button">返回</button>
+              <button id="startButton" class="primary-button" type="button">
+                <span id="startButtonText">确认并开始导出</span>
+                <span class="arrow" aria-hidden="true">↗</span>
+              </button>
+              <button id="cancelButton" class="cancel-button hidden" type="button">暂停</button>
+            </div>
+          </div>
+        </section>
       </section>
 
-      <footer>
-        <span class="privacy-note"><span class="privacy-lock" aria-hidden="true">⌁</span>数据仅在本机处理</span>
-        <span class="footer-divider" aria-hidden="true">·</span>
-        <button id="resetDataButton" class="reset-data-button" type="button">恢复初始状态</button>
+      <footer id="popupFooter">
+        <button id="openGuideBtn" class="footer-link-button" type="button">详细使用说明 ↗</button>
+        <span class="dot" aria-hidden="true">·</span>
+        <button id="resetDataButton" class="reset-data-button" type="button">重置</button>
       </footer>
     </main>
     <script src="popup.js"></script>

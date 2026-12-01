@@ -1,11 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title" shape-rendering="geometricPrecision">
   <title id="title">纳豆 dou_archive</title>
-  <rect width="128" height="128" rx="30" fill="#18312a"/>
-  <path d="M24 31c0-6 5-11 11-11h58c6 0 11 5 11 11v66c0 6-5 11-11 11H35c-6 0-11-5-11-11V31Z" fill="#f3f0e7"/>
-  <path d="M24 39h80v-8c0-6-5-11-11-11H35c-6 0-11 5-11 11v8Z" fill="#d79d36"/>
-  <path d="M39 88h50" stroke="#18312a" stroke-width="7" stroke-linecap="round"/>
-  <ellipse cx="47" cy="62" rx="10" ry="13" transform="rotate(-28 47 62)" fill="#d79d36"/>
-  <ellipse cx="68" cy="59" rx="10" ry="13" transform="rotate(16 68 59)" fill="#0b8759"/>
-  <ellipse cx="84" cy="71" rx="10" ry="13" transform="rotate(42 84 71)" fill="#d79d36"/>
-  <circle cx="64" cy="95" r="4" fill="#0b8759"/>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b8a5b"/>
+      <stop offset="100%" stop-color="#065b3b"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="20" y1="20" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fdfbf7"/>
+      <stop offset="100%" stop-color="#f1ebde"/>
+    </linearGradient>
+    <clipPath id="outerClip">
+      <rect width="128" height="128" rx="36"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#outerClip)">
+    <!-- 外框底色：rx=36 -->
+    <rect width="128" height="128" rx="36" fill="url(#bgGrad)"/>
+    <!-- 精致内高光双层边：严格同心内缩 2px (rx=34)，被 outerClip 裁剪绝无外溢毛边 -->
+    <rect x="2" y="2" width="124" height="124" rx="34" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>
+    <!-- 内层温润档案卡：严格同心内缩 20px (rx=16) -->
+    <rect x="20" y="20" width="88" height="88" rx="16" fill="url(#cardGrad)"/>
+
+    <!-- 三颗书影音豆子：全整数坐标 -->
+    <g transform="translate(44 55) rotate(-18)">
+      <rect x="-10" y="-13" width="20" height="26" rx="10" fill="#d4922a"/>
+      <ellipse cx="-3" cy="-5" rx="2" ry="4" fill="#ffffff" fill-opacity="0.34"/>
+    </g>
+    <g transform="translate(64 50) rotate(6)">
+      <rect x="-10" y="-14" width="20" height="28" rx="10" fill="#087b50"/>
+      <ellipse cx="-3" cy="-5" rx="2" ry="4" fill="#ffffff" fill-opacity="0.34"/>
+    </g>
+    <g transform="translate(84 56) rotate(22)">
+      <rect x="-10" y="-13" width="20" height="26" rx="10" fill="#3f7690"/>
+      <ellipse cx="-3" cy="-5" rx="2" ry="4" fill="#ffffff" fill-opacity="0.34"/>
+    </g>
+
+    <!-- 悬浮圆角归档抽屉与拉手：全整数坐标 -->
+    <rect x="32" y="80" width="64" height="16" rx="7" fill="#17382e"/>
+    <rect x="54" y="86" width="20" height="4" rx="2" fill="#faf6ee"/>
+  </g>
 </svg>

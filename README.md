@@ -20,15 +20,15 @@
   · <a href="#导入-letterboxd">迁移到 Letterboxd</a>
 </p>
 
-纳豆是一款专注于豆瓣电影数据导出与 Letterboxd 迁移的桌面版 Chrome / Edge 扩展。它读取当前登录账号的“看过、想看、在看”记录，可生成通用 CSV、结构化 JSON，以及分别面向 Letterboxd 账户、Watchlist 和普通列表的导入文件。
+纳豆是一款专注于豆瓣个人记录导出与 Letterboxd 迁移的桌面版 Chrome / Edge 扩展。它支持在任意豆瓣页面一站式读取当前登录账号的**电影、读书、音乐**（看过/读过/听过、想看/想读/想听、在看/在读/在听）记录，可生成按品类专属表头的 CSV、结构化 JSON，以及面向 Letterboxd 账户、Watchlist 和普通列表的电影导入文件。
 
 没有账号服务器、在线影视库、统计服务或第三方影片数据库。数据整理全部在浏览器本机完成。
 
 ## 功能
 
-- 导出“看过 / 想看 / 在看”记录
-- 支持 CSV 与 JSON
-- 按目标生成 Letterboxd 账户、Watchlist 和普通列表导入文件
+- 一站式导出豆瓣**电影 / 读书 / 音乐**记录，自动拆分读书作者/出版社/出版时间与音乐歌手/发行时间/类型/流派
+- 支持 CSV（多品类按品类分别生成专属表头表格）与 JSON
+- 仅勾选电影时可按目标生成 Letterboxd 账户、Watchlist 和普通列表导入文件
 - 支持全部、指定年月和自定义日期区间
 - 正确拆分中文片名与原名 / 别名
 - 导出评分、标记日期、标签、短评、豆瓣链接、封面链接和影片信息
@@ -157,9 +157,10 @@ Letterboxd 导出包含多个目标或拆分文件时，浏览器可能请求允
 ## 权限说明
 
 - `storage`：临时保存导出进度，以支持暂停和继续。
-- `unlimitedStorage`：避免大量观影记录超过扩展默认本地存储额度。
-- `tabs`：识别当前豆瓣电影标签页并与页面中的导出程序通信。
-- `movie.douban.com`：仅在豆瓣电影页面读取用户主动要求导出的观影记录。
+- `unlimitedStorage`：避免大量记录超过扩展默认本地存储额度。
+- `tabs`：识别当前豆瓣标签页并与页面中的导出程序通信。
+- `movie.douban.com` / `book.douban.com` / `music.douban.com` / `www.douban.com`：仅在用户主动发起导出或兼容性检查时读取本人豆瓣书影音列表。
+- `letterboxd.com`：仅在用户主动点击「一键自动导入 Letterboxd」后，向 Letterboxd 导入页自动填充已整理好的 CSV 文件并展示悬浮进度条，不会代替用户登录或点击最终确认导入按钮。
 
 扩展不读取豆瓣密码，不上传 Cookie，不连接开发者服务器，也不访问 TMDB 等第三方影片服务。详见 [隐私政策](PRIVACY.md) 与 [安全说明](SECURITY.md)。
 
@@ -168,11 +169,20 @@ Letterboxd 导出包含多个目标或拆分文件时，浏览器可能请求允
 本项目不需要构建步骤。修改源码后，在扩展管理页点击“重新加载”即可。
 
 ```powershell
+node --check background.js
+node --check letterboxd-import.js
+node --check letterboxd-list-bridge.js
 node --check popup.js
 node --check content.js
 node --check parser-utils.js
 node --test tests/title-parser.test.js tests/export-flow.test.js
 ```
+
+## 历史版本
+
+如果你习惯早期的单页经典界面（仅电影导出），所有历史版本均永久保留：
+- **安装包下载**：前往 [GitHub Releases](https://github.com/niall133/dou_archive/releases) 可直接下载 `v0.12.10`、`v0.11.1`、`v0.11.0`、`v0.8.0` 等历史版本。
+- **源码存档**：可在 [`legacy/v0.12`](https://github.com/niall133/dou_archive/tree/legacy/v0.12) 分支查看经典版完整源码。
 
 ## 反馈与贡献
 
@@ -181,6 +191,8 @@ node --test tests/title-parser.test.js tests/export-flow.test.js
 - 参与开发：请阅读[贡献指南](CONTRIBUTING.md)，并确保扩展仍保持“本地处理、单一导出用途”的产品边界
 
 ## 当前版本
+
+v1.0.0：全新里程碑版本——全面升级为 Swiss Minimal 极简四步对话引导界面（电影感两段式幕间转场）；新增豆瓣**读书**与**音乐**一站式跨子站导出（自动拆分作者/出版社/出版时间、歌手/发行时间/流派等专属字段，按品类独立生成 CSV）；支持按品类×状态自由混选与**逐项独立时间筛选**（确认页点时间胶囊随时微调）；打通 **Letterboxd 全自动填表导入**（完整覆盖看过 `/import/`、想看 `/watchlist/` 与在看 `/list/new/`，含醒目手动保存提醒、一键滑到底部、剧集适配提示与登录引导）；新增独立标签页版《详细使用说明》与全新重绘的纳豆品牌 Logo / 全套高清图标，详见 [CHANGELOG.md](CHANGELOG.md)。
 
 v0.12.10：修复浏览他人主页时的账号误识别、Letterboxd 多标签分隔、重新打开弹窗后续传设置丢失和跨标签页状态误判；加强异常空页、超时、分片下载与缓存清除处理，并增加导出流程回归测试。
 

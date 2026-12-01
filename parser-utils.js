@@ -116,10 +116,41 @@
     return String(cookieHeader || "").match(/(?:^|;\s*)dbcl2=["']?(\d+):/)?.[1] || "";
   }
 
+  const DOUBAN_ALLOWED_ORIGINS = new Set([
+    "https://movie.douban.com",
+    "https://book.douban.com",
+    "https://music.douban.com",
+    "https://www.douban.com"
+  ]);
+
+  const CATEGORY_CONFIGS = {
+    movie: {
+      id: "movie",
+      name: "电影",
+      origin: "https://movie.douban.com",
+      mode: "list",
+      statusNames: { collect: "看过", wish: "想看", do: "在看" }
+    },
+    book: {
+      id: "book",
+      name: "读书",
+      origin: "https://book.douban.com",
+      mode: "grid",
+      statusNames: { collect: "读过", wish: "想读", do: "在读" }
+    },
+    music: {
+      id: "music",
+      name: "音乐",
+      origin: "https://music.douban.com",
+      mode: "grid",
+      statusNames: { collect: "听过", wish: "想听", do: "在听" }
+    }
+  };
+
   function extractUserIdFromMineUrl(value) {
     try {
       const url = new URL(String(value || ""));
-      if (url.origin !== "https://movie.douban.com") return "";
+      if (!DOUBAN_ALLOWED_ORIGINS.has(url.origin)) return "";
       const match = url.pathname.match(/^\/people\/([^/]+)/);
       if (!match) return "";
       try {
@@ -130,6 +161,52 @@
     } catch {
       return "";
     }
+  }
+
+  function parseBookInfo(infoText) {
+    const parts = cleanText(infoText)
+      .split(/\s+\/\s+/)
+      .map(cleanText)
+      .filter(Boolean);
+    if (!parts.length) {
+      return { author: "", publisher: "", publishDate: "" };
+    }
+    const author = parts[0] || "";
+    let publishDate = "";
+    let publishDateIndex = -1;
+    for (let index = parts.length - 1; index >= 1; index -= 1) {
+      if (/^(?:18|19|20|21)\d{2}(?:[-./年]\d{1,2}(?:[-./月]\d{1,2}日?)?)?$/.test(parts[index])) {
+        publishDate = parts[index];
+        publishDateIndex = index;
+        break;
+      }
+    }
+    let publisher = "";
+    if (publishDateIndex > 1) {
+      publisher = parts[publishDateIndex - 1];
+    } else if (parts.length >= 2) {
+      const candidate = parts.find((part, index) => index > 0 && /出版|书局|书店|印书馆|Press|Books/i.test(part));
+      publisher = candidate || (parts.length === 2 && !/元|CNY|USD|\$|￥|\d+\.\d+/.test(parts[1]) ? parts[1] : "");
+    }
+    return { author, publisher, publishDate };
+  }
+
+  function parseMusicInfo(infoText) {
+    const parts = cleanText(infoText)
+      .split(/\s+\/\s+/)
+      .map(cleanText)
+      .filter(Boolean);
+    if (!parts.length) {
+      return { artist: "", releaseDate: "", albumType: "", medium: "", genre: "" };
+    }
+    const artist = parts[0] || "";
+    const dateIndex = parts.findIndex((part, index) => index > 0 && /^(?:18|19|20|21)\d{2}(?:[-./]\d{1,2}(?:[-./]\d{1,2})?)?$/.test(part));
+    const releaseDate = dateIndex >= 0 ? parts[dateIndex] : "";
+    const rest = dateIndex >= 0 ? parts.slice(dateIndex + 1) : parts.slice(1);
+    const albumType = rest[0] || "";
+    const medium = rest.length >= 3 ? rest[1] : "";
+    const genre = rest.length >= 3 ? rest.slice(2).join(" / ") : (rest[1] || "");
+    return { artist, releaseDate, albumType, medium, genre };
   }
 
   function toLetterboxdTags(value) {
@@ -162,8 +239,12 @@
   }
 
   globalScope.DoubanParserUtils = {
+    DOUBAN_ALLOWED_ORIGINS,
+    CATEGORY_CONFIGS,
     cleanText,
     splitDisplayTitle,
+    parseBookInfo,
+    parseMusicInfo,
     buildDateFilter,
     isDateInFilter,
     classifyDateFilter,

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "纳豆 · dou_archive",
   "short_name": "纳豆",
-  "version": "0.12.10",
-  "description": "导出豆瓣看过、想看和在看记录，生成可分片的 Letterboxd 账户、Watchlist 与列表导入文件。",
+  "version": "1.0.0",
+  "description": "导出豆瓣电影、读书和音乐记录，支持按品类分表 CSV、JSON 与一键自动导入 Letterboxd。",
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
@@ -16,8 +16,15 @@
     "tabs"
   ],
   "host_permissions": [
-    "https://movie.douban.com/*"
+    "https://movie.douban.com/*",
+    "https://book.douban.com/*",
+    "https://music.douban.com/*",
+    "https://www.douban.com/*",
+    "https://letterboxd.com/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_title": "纳豆 · dou_archive",
     "default_icon": {
@@ -30,11 +37,34 @@
   "content_scripts": [
     {
       "matches": [
-        "https://movie.douban.com/*"
+        "https://movie.douban.com/*",
+        "https://book.douban.com/*",
+        "https://music.douban.com/*",
+        "https://www.douban.com/*"
       ],
       "js": [
         "parser-utils.js",
         "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://letterboxd.com/list/*",
+        "https://letterboxd.com/*/list/*"
+      ],
+      "js": [
+        "letterboxd-list-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://letterboxd.com/*"
+      ],
+      "js": [
+        "letterboxd-import.js"
       ],
       "run_at": "document_idle"
     }

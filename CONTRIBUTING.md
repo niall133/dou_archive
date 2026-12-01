@@ -16,6 +16,8 @@
 提交前运行：
 
 ```powershell
+node --check background.js
+node --check letterboxd-import.js
 node --check popup.js
 node --check content.js
 node --check parser-utils.js

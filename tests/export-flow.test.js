@@ -398,3 +398,372 @@ test("compatibility checking prevents overlapping exports and restores controls 
   assert.equal(harness.node("startButton").disabled, false);
   assert.equal(harness.node("progressLabel").textContent, "所选列表为空（已识别）");
 });
+
+function bookGridPage({ count = 1, total = count, firstId = 100 } = {}) {
+  const items = Array.from({ length: count }, (_, index) => ({
+    querySelector(selector) {
+      if (selector === '.info h2 a[href*="/subject/"]') return {
+        href: `https://book.douban.com/subject/${firstId + index}/`,
+        textContent: `三体 ${firstId + index}`,
+        getAttribute() { return `三体 ${firstId + index}`; }
+      };
+      if (selector.includes(".pub")) return { textContent: "刘慈欣 / 重庆出版社 / 2008-1 / 23.00元" };
+      if (selector === ".date") return { textContent: "2025-08-01 读过" };
+      if (selector === ".tags") return { textContent: "标签: 科幻 小说" };
+      if (selector === ".comment") return { textContent: "精彩" };
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector.includes("rating")) return [{ className: "rating5-t" }];
+      if (selector.includes("/subject/")) {
+        return [
+          { href: `https://book.douban.com/subject/${firstId + index}/`, textContent: "", getAttribute() { return ""; } },
+          { href: `https://book.douban.com/subject/${firstId + index}/`, textContent: `三体 ${firstId + index}`, getAttribute() { return `三体 ${firstId + index}`; } }
+        ];
+      }
+      return [];
+    }
+  }));
+  return {
+    title: "豆瓣读书",
+    body: { textContent: "" },
+    querySelector(selector) {
+      if (selector === ".subject-num") return { textContent: `(${total})` };
+      if (selector === "#content") return { textContent: "" };
+      return null;
+    },
+    querySelectorAll(selector) { return selector.includes(".subject-item") ? items : []; }
+  };
+}
+
+function musicGridPage({ count = 1, total = count, firstId = 200 } = {}) {
+  const items = Array.from({ length: count }, (_, index) => ({
+    querySelector(selector) {
+      if (selector === '.info .title a[href*="/subject/"]') return {
+        href: `https://music.douban.com/subject/${firstId + index}/`,
+        textContent: `马拉美的星期二 / Album ${firstId + index}`,
+        getAttribute() { return ""; }
+      };
+      if (selector.includes(".intro")) return { textContent: "吴青峰 / 2022-09-30 / 专辑 / CD / 流行" };
+      if (selector === ".date") return { textContent: "2024-07-27" };
+      if (selector === ".tags") return { textContent: "标签: 流行 华语" };
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (selector.includes("rating")) return [{ className: "rating4-t" }];
+      if (selector.includes(".info ul li")) {
+        return [
+          { className: "title", textContent: `马拉美的星期二 / Album ${firstId + index}`, querySelector() { return {}; } },
+          { className: "intro", textContent: "吴青峰 / 2022-09-30 / 专辑 / CD / 流行", querySelector() { return null; } },
+          { className: "", textContent: "2024-07-27", querySelector() { return {}; } },
+          { className: "", textContent: "编曲很有层次感", querySelector() { return null; } }
+        ];
+      }
+      return [];
+    }
+  }));
+  return {
+    title: "豆瓣音乐",
+    body: { textContent: "" },
+    querySelector(selector) {
+      if (selector === ".subject-num") return { textContent: `(${total})` };
+      if (selector === "#content") return { textContent: "" };
+      return null;
+    },
+    querySelectorAll(selector) { return selector.includes(".grid-view .item") ? items : []; }
+  };
+}
+
+test("multi-category export parses book/music titles, structured metadata and comments into separate CSV files", async () => {
+  const pages = {
+    "movie:collect:0": collectionPage({ count: 1, total: 1, firstId: 1 }),
+    "book:collect:0": bookGridPage({ count: 2, total: 2, firstId: 100 }),
+    "music:collect:0": musicGridPage({ count: 1, total: 1, firstId: 200 })
+  };
+  const proxyUrls = [];
+  const harness = contentHarness({
+    pages,
+    fetchImpl: async value => {
+      const url = new URL(value);
+      return { ok: true, status: 200, url: url.href, async text() { return "movie:collect:0"; } };
+    }
+  });
+  harness.context.chrome.runtime.sendMessage = async message => {
+    if (message.type === "PROXY_FETCH") {
+      proxyUrls.push(message.url);
+      const url = new URL(message.url);
+      if (url.origin === "https://book.douban.com") return { ok: true, status: 200, url: url.href, html: "book:collect:0" };
+      if (url.origin === "https://music.douban.com") return { ok: true, status: 200, url: url.href, html: "music:collect:0" };
+    }
+    return { ok: true };
+  };
+
+  const started = await harness.send({
+    type: "START_EXPORT",
+    options: {
+      userId: "123",
+      tabId: 10,
+      categories: ["movie", "book", "music"],
+      statuses: ["collect"],
+      format: "csv"
+    }
+  });
+  assert.equal(started.ok, true);
+  await harness.waitJob();
+  assert.equal(harness.local.data.exportState.status, "complete");
+  assert.equal(harness.local.data.exportState.recordCount, 4);
+  assert.equal(harness.downloads.length, 3);
+  assert.ok(harness.downloads.some(name => name.includes("纳豆-电影-")));
+  assert.ok(harness.downloads.some(name => name.includes("纳豆-读书-")));
+  assert.ok(harness.downloads.some(name => name.includes("纳豆-音乐-")));
+  assert.equal(proxyUrls.length, 2);
+
+  const parsedMusic = harness.context.parseCollectionRecords(pages["music:collect:0"], "collect", "music");
+  assert.equal(parsedMusic[0].title, "马拉美的星期二");
+  assert.equal(parsedMusic[0].artist, "吴青峰");
+  assert.equal(parsedMusic[0].albumType, "专辑");
+  assert.equal(parsedMusic[0].genre, "流行");
+  assert.equal(parsedMusic[0].comment, "编曲很有层次感");
+
+  const parsedBook = harness.context.parseCollectionRecords(pages["book:collect:0"], "collect", "book");
+  assert.equal(parsedBook[0].title, "三体 100");
+  assert.equal(parsedBook[0].author, "刘慈欣");
+  assert.equal(parsedBook[0].publisher, "重庆出版社");
+  assert.equal(parsedBook[0].publishDate, "2008-1");
+});
+
+test("letterboxd format rejects exports when non-movie categories are selected", async () => {
+  const harness = contentHarness();
+  const bookOnly = await harness.send({
+    type: "START_EXPORT",
+    options: { userId: "123", tabId: 10, categories: ["book"], statuses: ["collect"], format: "letterboxd" }
+  });
+  assert.equal(bookOnly.ok, false);
+  assert.match(bookOnly.error, /Letterboxd 格式仅支持导出电影记录/);
+
+  const mixed = await harness.send({
+    type: "START_EXPORT",
+    options: { userId: "123", tabId: 10, categories: ["movie", "music"], statuses: ["collect"], format: "letterboxd" }
+  });
+  assert.equal(mixed.ok, false);
+  assert.match(mixed.error, /Letterboxd 格式仅支持导出电影记录/);
+});
+
+test("background proxy only allows official douban origins", async () => {
+  let listener;
+  const fetched = [];
+  const context = vm.createContext({
+    console, URL, AbortController, setTimeout, clearTimeout,
+    chrome: { runtime: { onMessage: { addListener(cb) { listener = cb; } } } },
+    fetch: async url => {
+      fetched.push(url);
+      return { ok: true, status: 200, url, async text() { return "<html/>"; } };
+    }
+  });
+  vm.runInContext(readSource("background.js"), context);
+  const send = msg => new Promise(resolve => listener(msg, {}, resolve));
+  const blocked = await send({ type: "PROXY_FETCH", url: "https://example.com/people/123" });
+  assert.equal(blocked.ok, false);
+  assert.equal(fetched.length, 0);
+  const allowed = await send({ type: "PROXY_FETCH", url: "https://book.douban.com/people/123/collect" });
+  assert.equal(allowed.ok, true);
+  assert.equal(fetched.length, 1);
+});
+
+test("popup connects on book.douban.com, updates status labels and disables letterboxd when non-movie is checked", async () => {
+  const harness = popupHarness({
+    tabs: [{ id: 10, url: "https://book.douban.com/people/123/collect", title: "豆瓣读书" }]
+  });
+  harness.controls.push(
+    { ...harness.node("category:movie"), name: "category", value: "movie", checked: false },
+    { ...harness.node("category:book"), name: "category", value: "book", checked: true },
+    { ...harness.node("category:music"), name: "category", value: "music", checked: false }
+  );
+  const letterboxdInput = harness.controls.find(input => input.name === "format" && input.value === "letterboxd");
+  const csvInput = harness.controls.find(input => input.name === "format" && input.value === "csv");
+  letterboxdInput.checked = true;
+  csvInput.checked = false;
+
+  await harness.context.initialize();
+  assert.equal(harness.node("exportPanel").classList.contains("hidden"), false);
+  assert.equal(harness.node("statusCollectTitle").textContent, "读过");
+  assert.equal(harness.node("statusWishTitle").textContent, "想读");
+  assert.equal(harness.node("statusDoTitle").textContent, "在读");
+  assert.equal(letterboxdInput.disabled, true);
+  assert.equal(letterboxdInput.checked, false);
+  assert.equal(csvInput.checked, true);
+  assert.equal(harness.node("formatConstraintHint").classList.contains("hidden"), false);
+});
+
+test("letterboxd auto_import delivery queues batches without triggering local CSV downloads", async () => {
+  const harness = contentHarness({ pages: {
+    "collect:0": collectionPage({ count: 2, total: 2 }),
+    "wish:0": collectionPage({ count: 1, total: 1 }),
+    "do:0": collectionPage({ total: 0 })
+  } });
+  const started = await harness.send({
+    type: "START_EXPORT",
+    options: { ...exportOptions, statuses: ["collect", "wish", "do"], delivery: "auto_import" }
+  });
+  assert.equal(started.ok, true);
+  await harness.waitJob();
+  assert.equal(harness.local.data.exportState.status, "complete");
+  assert.equal(harness.local.data.exportState.letterboxdQueued, true);
+  assert.equal(harness.downloads.length, 0);
+  const queue = harness.local.data.letterboxdQueue;
+  assert.equal(queue.active, false);
+  assert.equal(queue.batches.length, 2);
+  assert.equal(queue.batches[0].url, "https://letterboxd.com/import/");
+  assert.equal(queue.batches[1].url, "https://letterboxd.com/watchlist/");
+});
+
+test("letterboxd importer matches redirected watchlist paths and attaches CSV via DataTransfer", () => {
+  const dispatched = [];
+  class FakeFile {
+    constructor(parts, name, opts) { this.parts = parts; this.name = name; this.type = opts?.type; }
+  }
+  class FakeDataTransfer {
+    constructor() { this.files = []; this.items = { add: file => this.files.push(file) }; }
+  }
+  class FakeEvent {
+    constructor(type, opts) { this.type = type; this.bubbles = Boolean(opts?.bubbles); }
+  }
+  const context = vm.createContext({
+    console, URL, File: FakeFile, DataTransfer: FakeDataTransfer, Event: FakeEvent,
+    location: { pathname: "/myuser/watchlist/" },
+    document: { title: "Watchlist", querySelector() { return null; }, querySelectorAll() { return []; } }
+  });
+  vm.runInContext(readSource("letterboxd-import.js"), context);
+  const helper = context.DoubanLetterboxdImporter;
+  assert.equal(helper.isTargetPathMatch("account", "/import/"), true);
+  assert.equal(helper.isTargetPathMatch("watchlist", "/myuser/watchlist/"), true);
+  assert.equal(helper.isTargetPathMatch("list", "/list/new/"), true);
+  assert.equal(helper.isTargetPathMatch("account", "/"), false);
+  assert.equal(helper.isCloudflareChallenge({ title: "Just a moment...", querySelector() { return null; } }), true);
+
+  const fakeInput = { files: null, dispatchEvent(event) { dispatched.push(event.type); } };
+  helper.attachCsvToInput(fakeInput, { content: "Title,Year\r\nFilm,2020", fileName: "watched.csv" });
+  assert.equal(fakeInput.files.length, 1);
+  assert.equal(fakeInput.files[0].name, "watched.csv");
+  assert.deepEqual(dispatched, ["input", "change"]);
+});
+
+test("popup startLetterboxdAutoImport activates queue and opens the first batch URL", async () => {
+  const opened = [];
+  const harness = popupHarness({
+    initial: {
+      letterboxdQueue: {
+        active: false,
+        currentIndex: 0,
+        batches: [{ id: "batch-0", url: "https://letterboxd.com/import/", status: "pending", fileName: "a.csv", content: "Title" }]
+      }
+    }
+  });
+  harness.context.chrome.tabs.create = async opts => { opened.push(opts.url); };
+  await harness.context.startLetterboxdAutoImport();
+  assert.equal(harness.local.data.letterboxdQueue.active, true);
+  assert.deepEqual(opened, ["https://letterboxd.com/import/"]);
+});
+
+test("categoryStatuses allows independent per-category statuses (e.g. movie collect + music wish)", async () => {
+  const pages = {
+    "movie:collect:0": collectionPage({ count: 1, total: 1, firstId: 1 }),
+    "music:wish:0": musicGridPage({ count: 2, total: 2, firstId: 300 })
+  };
+  const requested = [];
+  const harness = contentHarness({
+    pages,
+    fetchImpl: async value => {
+      const url = new URL(value);
+      requested.push(url.href);
+      return { ok: true, status: 200, url: url.href, async text() { return "movie:collect:0"; } };
+    }
+  });
+  harness.context.chrome.runtime.sendMessage = async message => {
+    if (message.type === "PROXY_FETCH") {
+      requested.push(message.url);
+      return { ok: true, status: 200, url: message.url, html: "music:wish:0" };
+    }
+    return { ok: true };
+  };
+
+  const started = await harness.send({
+    type: "START_EXPORT",
+    options: {
+      userId: "123",
+      tabId: 10,
+      categoryStatuses: { movie: ["collect"], music: ["wish"] },
+      format: "csv"
+    }
+  });
+  assert.equal(started.ok, true);
+  await harness.waitJob();
+  assert.equal(harness.local.data.exportState.status, "complete");
+  assert.equal(harness.local.data.exportState.recordCount, 3);
+  assert.equal(requested.length, 2);
+  assert.ok(requested.some(u => u.includes("movie.douban.com/people/123/collect")));
+  assert.ok(requested.some(u => u.includes("music.douban.com/people/123/wish")));
+  assert.equal(harness.downloads.length, 2);
+});
+
+test("mixed rules export supports independent per-rule date filters (e.g. 2024 book wish + 2025 movie collect)", async () => {
+  const book2024And2025 = {
+    title: "豆瓣读书",
+    body: { textContent: "" },
+    querySelector(selector) {
+      if (selector === ".subject-num") return { textContent: "(2)" };
+      if (selector === "#content") return { textContent: "" };
+      return null;
+    },
+    querySelectorAll(selector) {
+      if (!selector.includes(".subject-item")) return [];
+      return [
+        {
+          querySelector(sel) {
+            if (sel === '.info h2 a[href*="/subject/"]') return { href: "https://book.douban.com/subject/501/", textContent: "书2025", getAttribute() { return "书2025"; } };
+            if (sel === ".date") return { textContent: "2025-03-10 想读" };
+            return null;
+          },
+          querySelectorAll() { return []; }
+        },
+        {
+          querySelector(sel) {
+            if (sel === '.info h2 a[href*="/subject/"]') return { href: "https://book.douban.com/subject/502/", textContent: "书2024", getAttribute() { return "书2024"; } };
+            if (sel === ".date") return { textContent: "2024-06-15 想读" };
+            return null;
+          },
+          querySelectorAll() { return []; }
+        }
+      ];
+    }
+  };
+  const pages = {
+    "movie:collect:0": collectionPage({ count: 2, total: 2, firstId: 10, dates: ["2025-05-01", "2024-02-01"] }),
+    "book:wish:0": book2024And2025
+  };
+  const harness = contentHarness({
+    pages,
+    fetchImpl: async value => ({ ok: true, status: 200, url: value, async text() { return "movie:collect:0"; } })
+  });
+  harness.context.chrome.runtime.sendMessage = async message => ({
+    ok: true, status: 200, url: message.url, html: "book:wish:0"
+  });
+
+  const started = await harness.send({
+    type: "START_EXPORT",
+    options: {
+      userId: "123",
+      tabId: 10,
+      format: "csv",
+      rules: [
+        { category: "book", status: "wish", dateFilter: { mode: "month", year: 2024, month: 0 } },
+        { category: "movie", status: "collect", dateFilter: { mode: "month", year: 2025, month: 0 } }
+      ]
+    }
+  });
+  assert.equal(started.ok, true);
+  await harness.waitJob();
+  assert.equal(harness.local.data.exportState.status, "complete");
+  assert.equal(harness.local.data.exportState.recordCount, 2);
+  assert.equal(harness.downloads.length, 2);
+});

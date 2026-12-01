@@ -22,6 +22,9 @@ jobs:
 
       - name: Check JavaScript syntax
         run: |
+          node --check background.js
+          node --check letterboxd-import.js
+          node --check letterboxd-list-bridge.js
           node --check popup.js
           node --check content.js
           node --check parser-utils.js
@@ -36,16 +39,19 @@ jobs:
           const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
           const referenced = [
             manifest.action.default_popup,
+            'guide.html',
+            manifest.background?.service_worker,
             ...manifest.content_scripts.flatMap(script => script.js),
             ...Object.values(manifest.icons),
             ...Object.values(manifest.action.default_icon)
-          ];
+          ].filter(Boolean);
           const missing = referenced.filter(file => !fs.existsSync(file));
           if (missing.length) throw new Error(`Missing manifest files: ${missing.join(', ')}`);
           const popup = fs.readFileSync(manifest.action.default_popup, 'utf8');
           const readme = fs.readFileSync('README.md', 'utf8');
-          if (!popup.includes(`v${manifest.version}`) || !readme.includes(`v${manifest.version}：`)) {
-            throw new Error('Manifest, popup and README versions must match');
+          const guide = fs.readFileSync('guide.html', 'utf8');
+          if (!popup.includes(`v${manifest.version}`) || !readme.includes(`v${manifest.version}：`) || !guide.includes(`v${manifest.version}`)) {
+            throw new Error('Manifest, popup, guide and README versions must match');
           }
           console.log(`manifest v${manifest.version}: ${referenced.length} referenced files found`);
           NODE
