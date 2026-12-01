@@ -25,7 +25,7 @@ function storage(initial = {}, onSet = async () => {}) {
       await onSet(clone(value));
       Object.assign(data, clone(value));
     },
-    async remove(key) { delete data[key]; },
+    async remove(keys) { for (const key of [keys].flat()) delete data[key]; },
     async clear() { data = {}; }
   };
 }
@@ -133,11 +133,13 @@ test("an unrecognized later page cannot silently terminate an export", async () 
   }
 });
 
-test("body-read timeout keeps the request abortable until the body finishes", async () => {
-  const reading = deferred();
+test("body-read timeout keeps the request abortable until the body finishes, and is retried automatically", async () => {
+  let reading = deferred();
   let signal;
+  let attempts = 0;
   const harness = contentHarness({ fetchImpl: async (_url, options) => {
     signal = options.signal;
+    attempts += 1;
     return { ok: true, status: 200, url: "https://movie.douban.com/mine", text() {
       reading.resolve();
       return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }));
@@ -146,9 +148,16 @@ test("body-read timeout keeps the request abortable until the body finishes", as
   const job = harness.context.createJob(exportOptions);
   const request = harness.context.fetchCollectionPage(job, "123", "collect", 0);
   const rejected = assert.rejects(request, /响应超时/);
-  await reading.promise;
-  [...harness.timers.values()].find(timer => timer.milliseconds === 30000).callback();
+  const maxAttempts = vm.runInContext("FETCH_RETRY_DELAYS_MS.length", harness.context) + 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    await reading.promise;
+    reading = deferred();
+    const timeout = [...harness.timers.entries()].reverse().find(([, timer]) => timer.milliseconds === 30000);
+    harness.timers.delete(timeout[0]);
+    timeout[1].callback();
+  }
   await rejected;
+  assert.equal(attempts, maxAttempts);
   assert.equal(signal.aborted, true);
   assert.equal(job.abortController, null);
 });
@@ -766,4 +775,71 @@ test("mixed rules export supports independent per-rule date filters (e.g. 2024 b
   assert.equal(harness.local.data.exportState.status, "complete");
   assert.equal(harness.local.data.exportState.recordCount, 2);
   assert.equal(harness.downloads.length, 2);
+});
+
+test("rate limits and server errors are retried automatically before the export stops", async () => {
+  let calls = 0;
+  const page = collectionPage({ count: 1, total: 1 });
+  const harness = contentHarness({
+    pages: { "collect:0": page },
+    fetchImpl: async value => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 429, url: String(value), async text() { return ""; } };
+      if (calls === 2) return { ok: false, status: 503, url: String(value), async text() { return ""; } };
+      if (calls === 3) throw new TypeError("Failed to fetch");
+      return { ok: true, status: 200, url: String(value), async text() { return "collect:0"; } };
+    }
+  });
+  const result = await harness.context.fetchCollectionPage(harness.context.createJob(exportOptions), "123", "collect", 0);
+  assert.equal(calls, 4);
+  assert.equal(result.records.length, 1);
+});
+
+test("client errors such as 404 are not retried", async () => {
+  let calls = 0;
+  const harness = contentHarness({ fetchImpl: async value => {
+    calls += 1;
+    return { ok: false, status: 404, url: String(value), async text() { return ""; } };
+  } });
+  await assert.rejects(
+    harness.context.fetchCollectionPage(harness.context.createJob(exportOptions), "123", "collect", 0),
+    /返回了 404/
+  );
+  assert.equal(calls, 1);
+});
+
+test("reset clears export data but keeps unrelated settings such as onboarding", async () => {
+  const harness = contentHarness({ initial: {
+    onboardingCompletedAt: "2026-12-01T00:00:00.000Z",
+    exportState: { status: "complete" },
+    exportDraft: { version: 3, records: [] },
+    letterboxdQueue: { batches: [] }
+  } });
+  assert.equal((await harness.send({ type: "RESET_EXPORT_DATA" })).ok, true);
+  assert.deepEqual(harness.local.data, { onboardingCompletedAt: "2026-12-01T00:00:00.000Z" });
+});
+
+test("CSV cells neutralize spreadsheet formulas, including tab and carriage-return prefixes", () => {
+  const harness = contentHarness();
+  for (const value of ["=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "\r=1"]) {
+    assert.equal(harness.context.csvCell(value), `"'${value}"`);
+  }
+  assert.equal(harness.context.csvCell('片名 "引号"'), '"片名 ""引号"""');
+});
+
+test("proxy request ids differ between pages so one tab cannot cancel another tab's request", () => {
+  const first = contentHarness();
+  const second = contentHarness();
+  const prefix = harness => vm.runInContext("PROXY_ID_PREFIX", harness.context);
+  assert.ok(prefix(first));
+  assert.notEqual(prefix(first), prefix(second));
+});
+
+test("the Letterboxd list bridge only runs on new-list and list-edit pages", () => {
+  const manifest = JSON.parse(readSource("manifest.json"));
+  const bridge = manifest.content_scripts.find(script => script.js.includes("letterboxd-list-bridge.js"));
+  assert.deepEqual(bridge.matches, [
+    "https://letterboxd.com/list/new*",
+    "https://letterboxd.com/*/list/*/edit*"
+  ]);
 });
