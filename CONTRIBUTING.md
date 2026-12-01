@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意改进纳豆。这个项目刻意保持小而专注：导出用户自己的豆瓣观影记录，并生成可审查的本地文件。
+感谢你愿意改进纳豆。这个项目刻意保持小而专注：导出用户自己的豆瓣书影音记录（电影、读书、音乐），生成可审查的本地文件并支持迁移至 Letterboxd。
 
 ## 开始之前
 
@@ -18,13 +18,14 @@
 ```powershell
 node --check background.js
 node --check letterboxd-import.js
+node --check letterboxd-list-bridge.js
 node --check popup.js
 node --check content.js
 node --check parser-utils.js
 node --test tests/title-parser.test.js tests/export-flow.test.js
 ```
 
-还应手动检查与你的改动相关的流程，例如首次导出、暂停继续、日期边界、多个 Letterboxd 文件下载或恢复初始状态。
+还应手动检查与你的改动相关的流程，例如首次导出、暂停继续、日期边界、多品类混选、Letterboxd 自动导入或重置。
 
 ## 提交 Pull Request
 

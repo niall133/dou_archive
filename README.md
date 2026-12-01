@@ -4,7 +4,7 @@
 
 <h1 align="center">纳豆 · dou_archive</h1>
 
-<p align="center">把自己的豆瓣观影记录，清楚、完整地保存到本地，并轻松迁移至 Letterboxd。</p>
+<p align="center">把自己的豆瓣电影、读书、音乐记录，清楚、完整地保存到本地，并轻松迁移至 Letterboxd。</p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/fgfjgngijgnagdelcnbbfhnkjhibcmpi"><img alt="Chrome Web Store" src="https://img.shields.io/badge/Chrome_Web_Store-安装纳豆-4285F4?logo=googlechrome&logoColor=white" /></a>
@@ -61,11 +61,14 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 
 ## 使用
 
-1. 在桌面版 Chrome / Edge 中登录自己的豆瓣账号。
-2. 打开任意 `https://movie.douban.com/` 页面并刷新一次；不需要停留在“看过、想看或在看”列表页。
-3. 点击浏览器工具栏中的“纳豆”。
-4. 直接点击“导出全部观影记录”；如需筛选，展开“导出设置”。
-5. 等待任务完成，CSV 或 JSON 文件会保存到浏览器下载目录。
+1. 在桌面版 Chrome / Edge 中登录自己的豆瓣账号（如迁移至 Letterboxd，请同时在当前浏览器登录 Letterboxd 账号）。
+2. 打开任意豆瓣页面（`movie` / `book` / `music` / `www.douban.com`）并刷新一次；不需要停留在具体的“看过 / 想看 / 在看”列表页。
+3. 点击浏览器工具栏中的「纳豆」，跟随四步极简对话引导：
+   - **第 1 步**：选择「导出豆瓣记录到本地」或「将电影一键导入 Letterboxd」；
+   - **第 2 步**：按品类 × 状态自由混选（电影、读书、音乐可任意组合）；
+   - **第 3 步**：选择标记时间范围（支持全部时间、按年月、自定义区间；多选时可统一设时间，也可逐项分别设定）；
+   - **第 4 步**：核对最终清单（单击任意项右侧时间胶囊可单独微调），点击开始即可。
+4. 本地导出完成后，CSV 或 JSON 文件会自动保存到浏览器下载目录；点击弹窗底部的「详细使用说明 ↗」可在新标签页查看完整图文说明。
 
 日期筛选依据的是豆瓣“标记日期”，不是影片上映日期。所选区间没有记录时，扩展会明确提示，不会生成空文件。
 
@@ -73,28 +76,30 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 
 ## 文件格式
 
-- **CSV**：适合 Excel、Numbers、WPS、数据库或数据分析工具；以 `= + - @` 开头的文本会经过公式前缀防护。
+- **CSV**：按品类分别生成专属表头表格（自带 UTF-8 BOM），适合 Excel、Numbers、WPS、数据库或数据分析工具；以 `= + - @` 开头的文本会经过公式前缀防护。
 - **JSON**：适合备份、二次开发或导入其他程序，包含筛选条件和完整记录数组。
-- **Letterboxd**：按豆瓣状态生成面向不同导入目标的 UTF-8 CSV。
+- **Letterboxd**：按豆瓣电影状态生成面向不同导入目标的 UTF-8 CSV，并支持一键自动打开确认页填充文件。
 
 ## 导入 Letterboxd
 
-纳豆会生成符合 Letterboxd 官方导入规则的 CSV，不会替你登录或提交。下载完成后，请按文件名把文件上传到下面对应的网址：
+请先确保当前浏览器已登录 **Letterboxd 账号**。纳豆支持自动打开对应导入页并帮你填好 CSV 文件，但**不会替你登录或点击最终确认提交**，请核对匹配结果后手动点击页面保存按钮：
 
-1. 在“文件格式”中选择 **Letterboxd**，并勾选需要迁移的豆瓣状态；
-2. 扩展会按目标分别生成文件；
-3. 按下表打开对应网址，点击页面上标注的按钮并选择对应 CSV；
-4. 在 Letterboxd 确认页面逐项检查匹配结果，再确认导入。
+1. 第 1 步选择 **将电影一键导入 Letterboxd**；
+2. 第 2 步勾选需要迁移的状态（**建议仅选「看过」和「想看」**：豆瓣「在看」多为电视剧，Letterboxd 对剧集适配较差，导入后常需手动修改甚至缺少条目）；
+3. 抓取整理完成后，点击「打开 Letterboxd 确认页 ↗」（或勾选整理完自动打开）；
+4. 扩展悬浮助手会自动将本批 CSV 填进对应页面；请核对匹配结果，**向下滚动到底部并手动点击页面上的绿色 Import 按钮（新建列表页为绿色 Save 按钮）**完成保存，再点助手里的「我已保存，继续下一批 / 关闭助手」。
 
-| 豆瓣状态 | 文件名标识 | 上传网址 | 页面操作 | 保留内容 |
+> 也随时可以在完成页或悬浮助手中点击「下载 CSV 备份 / 下载本批 CSV」，按下方对照表手动上传兜底。
+
+| 豆瓣状态 | 文件名标识 | 目标网址 | 页面确认操作 | 保留内容 |
 | --- | --- | --- | --- | --- |
-| 看过 | `letterboxd-watched-*.csv` | [https://letterboxd.com/import/](https://letterboxd.com/import/) | 点击 **SELECT A FILE**，选择 CSV；检查匹配结果后确认 | 片名、年份、评分、观看日期、标签、短评 |
-| 想看 | `letterboxd-watchlist-*.csv` | [https://letterboxd.com/watchlist/](https://letterboxd.com/watchlist/) | 点击侧栏 **Import films to watchlist**，选择 CSV；最后点击 **Add films to watchlist** | 片名、年份 |
-| 在看 | `letterboxd-list-*.csv` | [https://letterboxd.com/list/new/](https://letterboxd.com/list/new/) | 填写列表标题后点击 **Import**，选择 CSV；检查匹配结果后确认 | 片名、年份；短评、标签和日期写入 Notes |
+| 看过（推荐） | `letterboxd-watched-*.csv` | [https://letterboxd.com/import/](https://letterboxd.com/import/) | 助手自动填充 CSV → 核对匹配结果 → 滑到底部点击绿色 **Import** 按钮 | 片名、年份、评分、观看日期、标签、短评 |
+| 想看（推荐） | `letterboxd-watchlist-*.csv` | [https://letterboxd.com/watchlist/](https://letterboxd.com/watchlist/) | 助手自动填充 CSV → 核对匹配结果 → 滑到底部点击 **Import / 确认** 按钮 | 片名、年份 |
+| 在看（谨慎选择） | `letterboxd-list-*.csv` | [https://letterboxd.com/list/new/](https://letterboxd.com/list/new/) | 助手自动填好列表标题与 CSV → 核对片单 → 点击绿色 **Save** 按钮 | 片名、年份；短评、标签和日期写入 Notes |
 
-三种入口使用同一套通用 CSV 识别规则，但导入行为不同。请将文件上传到对应入口，例如把“想看”文件导入账户会将影片标记为“看过”。详见 [Letterboxd 官方导入文档](https://letterboxd.com/about/importing-data/)。
+三种入口使用同一套通用 CSV 识别规则，但导入行为不同。请勿混用入口，例如把“想看”文件导入账户会将影片标记为“看过”。详见 [Letterboxd 官方导入文档](https://letterboxd.com/about/importing-data/)。
 
-同一目标出现多个 `part` 文件时，请逐个上传；每个文件都包含表头。上传前请先登录 Letterboxd，并在确认页面检查电视剧、同名影片和未识别条目。
+同一目标出现多个 `part` 文件时，悬浮助手会自动排队分批引导；每个文件都包含表头。上传前请先登录 Letterboxd，并在确认页面检查电视剧、同名影片和未识别条目。
 
 豆瓣未提供 Letterboxd、TMDB 或 IMDb ID，因此 Letterboxd 会依据片名和年份匹配；电视剧、同名影片或不同地区译名可能匹配错误，务必检查确认页。为降低大文件导入时的卡顿，扩展会同时按约 800KB 和 1500 条记录进行保守拆分，每一部分都会保留表头。单条记录本身过长时，文件仍可能超过建议大小，需要缩短该条短评后重新导出，或手动编辑对应 CSV。
 
@@ -106,19 +111,23 @@ Chromium 内核的 Edge、Brave 等浏览器通常也可以从 Chrome Web Store 
 - 使用相同账号、状态、日期范围和格式时，可以继续兼容的任务；
 - 重新打开弹窗会恢复上次任务的范围、日期和文件格式；如果任务仍在运行，弹窗会连接承载任务的豆瓣标签页；
 - 网络超时、限流或安全验证不会丢弃已经保存的进度；
-- 底部“恢复初始状态”会停止任务，并清除缓存、进度和首次使用记录。
+- 底部「重置」会停止任务，并清除本地缓存、进度与导入队列。
 
-恢复初始状态不会删除已经下载的文件，也不会修改豆瓣或 Letterboxd 账户。
+重置不会删除已经下载的文件，也不会修改豆瓣或 Letterboxd 账户。
 
 ## 导出字段
 
-导出文件包含状态、豆瓣条目 ID、片名、原名 / 别名、豆瓣链接、封面链接、影片信息、个人评分、星级、标记日期、标签和短评。不同状态没有提供的字段会保持为空。
+- **电影**：状态、豆瓣条目 ID、中文片名、原名 / 别名、上映年份、评分、标记日期、标签、短评、影片信息、豆瓣链接、封面链接。
+- **读书**：状态、豆瓣条目 ID、书名、原名 / 副标题、作者、出版社、出版时间、评分、标记日期、标签、短评、豆瓣链接、封面链接。
+- **音乐**：状态、豆瓣条目 ID、专辑名、别名、歌手 / 表演者、发行时间、专辑类型、介质、流派、评分、标记日期、标签、短评、豆瓣链接、封面链接。
+
+不同状态没有提供的字段会保持为空。
 
 ## 常见问题
 
 ### 提示未连接豆瓣
 
-请使用桌面版 Chrome / Edge，确认当前标签页位于 `movie.douban.com`，已经登录账号，然后刷新页面并重新打开扩展。扩展不要求当前页面必须是某个具体的观影列表。
+请使用桌面版 Chrome / Edge，确认当前标签页位于任意豆瓣页面（`movie` / `book` / `music` / `www.douban.com`）且已登录账号，然后刷新页面并重新打开扩展。扩展不要求当前页面必须是某个具体的列表页。
 
 如果自动识别失败，手动输入框既可以填写账号 ID，也可以直接粘贴豆瓣个人主页地址；扩展会提取 `/people/` 后面的账号标识。
 
